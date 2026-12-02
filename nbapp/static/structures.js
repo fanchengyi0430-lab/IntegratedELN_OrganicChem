@@ -36,6 +36,7 @@
   NB.isSketch = (rec, source) => !!source && (source.endsWith(".ket") ||
     rec?.attachments?.some(a => a.path === source && a.kind === "sketch"));
   NB.schemeEditButtons = (sketch, draw, native) => sketch ? [draw, native] : [native, draw];
+  NB.materialEditLabel = row => "Edit structure of " + (row.name || row.id || "");
   NB.materialDrawing = (view, row, edit, drafts = []) => {
     const smiles = row.smiles || view.record.smiles?.[row.id];
     if (!smiles) return null;
@@ -49,8 +50,9 @@
       title: method === "draw" || drawn ? NB.drawReason() : NB.state.structureReason,
       onclick: e => edit(method, e.currentTarget) }, label);
     const primary = control(drawn ? "draw" : "native", drawn ? "Edit in Draw" : "Edit in ChemDraw");
-    return h("div", { class: "draw-picture" }, picture, primary,
-      control(drawn ? "native" : "draw", drawn ? "Edit in ChemDraw" : "Edit in Draw"));
+    const secondary = control(drawn ? "native" : "draw", drawn ? "Edit in ChemDraw" : "Edit in Draw");
+    return h("div", { class: "draw-picture" }, picture,
+      NB.rowMenu("Edit", NB.materialEditLabel(row), primary, secondary));
   };
   const prefix = role => ({ product: "P", agent: "A" })[role] || "R";
   NB.keyNotice = "Only the InChIKey goes to PubChem at the U.S. National Institutes of Health. It is a fingerprint of the structure. PubChem can identify compounds it already holds. The structure cannot be read back from the key, though someone who guessed it could confirm the guess.";
@@ -587,7 +589,8 @@
         let initial = pendingDraft?.ket || (pendingDraft && (row?.smiles || pendingDraft.text));
         if (!row && pendingDraft?.target) initial = pendingDraft.schemeState.smiles;
         if (initial && row && pendingDraft?.material_ids?.length > 1) initial = row.smiles;
-        return draw(opener || drawButton, { row, review: true, initial, startNative: method === "native" });
+        const summary = row && opener?.closest(".rowmenu")?.querySelector("summary");
+        return draw(summary || opener || drawButton, { row, review: true, initial, startNative: method === "native" });
       }
       return open(row ? (pendingDraft || !row.drawing ? { draft: row.smiles } : {}) : pendingDraft ? { draft: pendingDraft.text, roles: pendingDraft.roles, step: pendingDraft.step } : {}, { target: row, scheme: !row, prior: row && [{ ...row, role: "none" }] });
     }
@@ -605,7 +608,8 @@
     box.append(dropZone(read, reason));
     if (opts.apply || opts.drawApply) box.append(h("p", { class: "small" },
       NB.state.reference_lookup === "pubchem" ? "Look-up is on. Up to ten unknown species are checked per preview. " :
-        "Look-up is off. Choose Look up in PubChem to check one species. ", NB.keyNotice));
+        "Look-up is off. Choose Look up in PubChem to check one species. ", h("span", { class: "print-only" }, NB.keyNotice)),
+      h("details", { class: "more noprint" }, h("summary", {}, "What goes to PubChem"), h("p", { class: "small" }, NB.keyNotice)));
     if (!opts.externalDraw) box.append(drawButton);
     if (NB.drawReason() && !reason && !opts.externalDraw) box.append(h("span", { class: "small" }, NB.drawReason()));
     const editButtons = h("span", { class: "row" });

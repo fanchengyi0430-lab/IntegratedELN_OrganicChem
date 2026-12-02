@@ -36,6 +36,42 @@ NB.h = function (tag, attrs, ...kids) {
 const h = NB.h;
 NB.put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false));   // never prints "null"
 
+NB.printLayout = (el, layout) => {
+  el.setAttribute("data-print-layout", "");
+  el.printLayout = layout;
+  return el;
+};
+for (const event of ["beforeprint", "afterprint"]) window.addEventListener(event, () => {
+  document.querySelectorAll("[data-print-layout]").forEach(el => el.printLayout(event === "beforeprint"));
+});
+
+NB.rowMenu = function (label, ariaLabel, ...choices) {
+  const items = choices.filter(Boolean);
+  if (items.length < 2) return items[0] || null;
+  const title = items.every(item => item.disabled && item.title === items[0].title) ? items[0].title : null;
+  const summary = h("summary", { "aria-label": ariaLabel, title }, label);
+  const panel = h("div", { class: "rowmenu-items", onclick: e => {
+    if (!items.includes(e.target)) return;
+    const restoreFocus = document.activeElement === e.target;
+    menu.open = false;
+    if (restoreFocus) summary.focus();
+  } }, items);
+  const menu = h("details", { class: "rowmenu noprint", name: "rowmenu", ontoggle: () => {
+    if (menu.open && menu.closest(".tablewrap")) panel.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, onkeydown: e => {
+    if (e.key !== "Escape" || !menu.open) return;
+    e.preventDefault();
+    e.stopPropagation();
+    menu.open = false;
+    summary.focus();
+  } }, summary, panel);
+  if (items.some(item => !item.classList.contains("noprint"))) NB.printLayout(menu, printing => {
+    if (printing) menu.before(...items);
+    else panel.append(...items);
+  });
+  return menu;
+};
+
 NB.api = async function (method, path, body, always) {
   const seq = NB.routeSeq, opt = { method, headers: { "X-NB-Token": NB.token } };
   if (body instanceof Blob) opt.body = body;

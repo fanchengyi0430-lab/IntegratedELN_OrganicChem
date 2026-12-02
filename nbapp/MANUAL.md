@@ -48,7 +48,7 @@ The project folder holds editable rules for agents. To try the teaching records,
 3. Record the planned conditions and procedure. For screening, choose one **Primary metric** and describe how you will determine it in the metric detail, including the signal and standard if applicable. Set up the runs and the conditions you will vary.
 4. Review the hazard prompts, add your own safety note as needed, and choose **Save planned experiment**. The experiment appears on **Today** and in **Experiments**.
 
-In **Find bottle**, type at least two characters of a name, abbreviation, product number, barcode, CAS number or formula. Use the arrow keys and Enter to pick a bottle. Esc clears the search.
+On the planner row, open **Fill from** if shown and choose **Find bottle**. Type at least two characters of a name, abbreviation, product number, barcode, CAS number or formula. Use the arrow keys and Enter to pick a bottle. Esc clears the search.
 
 For older screening records, you can fill in the metric in **Edit**. If you change the primary metric after recording a run result, the app warns you and records the change in the change log. Review earlier run values against the new metric before comparing them. The boiling-point prompt names the source and review status of the shipped reference value. If a solvent is heated above this value, state the vessel or reflux setup in the conditions or procedure.
 
@@ -76,7 +76,7 @@ On **Structures**, the first arrow selects **reactions**. You can select another
 
 In an experiment, **Use structure** opens the same species preview as ChemDraw paste. Assign roles, tick materials and check the first reactant and product. Query features can be searched. A material needs a complete structure. The library picker offers the same preview and can save a compound to the library.
 
-Double-click a scheme or material picture or use its edit button. A sketch opens in Draw and a ChemDraw source opens as a working copy. The Record page first takes you to the experiment editor. **Edit in Draw** lays out a ChemDraw source from its SMILES. **Edit in ChemDraw** checks the exported CDXML’s identities and roles before opening the copy. When you change a material, the app looks for its old InChIKey on its reaction side. The change list tells you when the scheme follows the material. Save writes a new reaction drawing and image. If the old species is missing or the image was supplied separately, the change list and the saved Record page name the material whose scheme needs review. Review the old and new formulas and weights and any warnings about recorded results. Accept or discard the changes. Check the name on a changed material. **Save changes** installs new checksummed source files and updates the record. Existing source files remain available under Attachments.
+Double-click a scheme or material picture, use a scheme’s edit button, or open **Edit** beside a material picture and choose an editor. A sketch opens in Draw and a ChemDraw source opens as a working copy. The Record page first takes you to the experiment editor. **Edit in Draw** lays out a ChemDraw source from its SMILES. **Edit in ChemDraw** checks the exported CDXML’s identities and roles before opening the copy. When you change a material, the app looks for its old InChIKey on its reaction side. The change list tells you when the scheme follows the material. Save writes a new reaction drawing and image. If the old species is missing or the image was supplied separately, the change list and the saved Record page name the material whose scheme needs review. Review the old and new formulas and weights and any warnings about recorded results. Accept or discard the changes. Check the name on a changed material. **Save changes** installs new checksummed source files and updates the record. Existing source files remain available under Attachments.
 
 ## Bring structures in from ChemDraw
 
@@ -96,7 +96,7 @@ For **New compound** and **Not looked up**, openclatura proposes a systematic na
 
 To check a generated name, choose **Name it in ChemDraw**, use **Convert Structure to Name**, then save and close the working copy. Review the label and choose **Use ChemDraw name**. The Record page shows the name's basis. The SI draft lists generated names under **Names to check**, including generated names reused from this notebook.
 
-In the planner and editor, **Save to library** starts ticked for new and unsearched compounds. **Add to draft** stages the selection. Saving the experiment writes the selected structures and their final names to `compounds.yaml`. On the Structures search page, **Save compound** and **Save all to library** save directly. In the planner choose **From library**, filter by label or paste a substructure, and pick its drawing to fill the material row.
+In the planner and editor, **Save to library** starts ticked for new and unsearched compounds. **Add to draft** stages the selection. Saving the experiment writes the selected structures and their final names to `compounds.yaml`. On the Structures search page, **Save compound** and **Save all to library** save directly. In the planner open **Fill from** if shown, choose **From library**, filter by label or paste a substructure, and pick its drawing to fill the material row.
 
 ## Find structures and transformations
 

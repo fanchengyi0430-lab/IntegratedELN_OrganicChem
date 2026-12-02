@@ -461,6 +461,13 @@ function editPage(view, start, opts) {
   const showMetric = () => { metricFields.style.display = NB.isScreening(rec.type) || rec.metric || rec.metric_kind ? "" : "none"; };
   typeInput.addEventListener("input", showMetric);
   showMetric();
+  const schemeLabel = "Scheme image (optional), path relative to the notebook folder";
+  const schemeImage = bindText(rec, "scheme_image", { placeholder: view.derived.scheme_example });
+  const schemeField = NB.printLayout(field(schemeLabel, schemeImage), printing => {
+    schemeField.firstElementChild.textContent = printing
+      ? "Scheme image (optional). Enter the path relative to the notebook folder, for example " + view.derived.scheme_example : schemeLabel;
+    schemeImage.placeholder = printing ? "" : view.derived.scheme_example;
+  });
   const basics = h("fieldset", {}, h("legend", {}, "Basics"),
     h("div", { class: "cols c4" },
       "legacy_id" in rec ? field("Legacy ID", bindText(rec, "legacy_id")) : null,
@@ -474,7 +481,7 @@ function editPage(view, start, opts) {
       h("span", {}, "Show planned and actual charges side by side. This is a layout choice; Status says whether the experiment is still planned.")),
     metricFields,
     field("Key result with its basis (shown in the index)", bindText(rec, "key_result")),
-    field("Scheme image (optional). Enter the path relative to the notebook folder, for example " + view.derived.scheme_example, bindText(rec, "scheme_image")));
+    schemeField);
 
   /* materials */
   rec.materials = rec.materials || [];
@@ -491,6 +498,7 @@ function editPage(view, start, opts) {
       { key: "note", label: "Note", width: "15%" }],
       () => ({ id: "R" + (rec.materials.filter(m => String(m.id).startsWith("R")).length + 1), name: "" }),
       (row, k, el) => {
+        if (k === "name" || k === "id") el.closest("tr").querySelector(".rowmenu > summary")?.setAttribute("aria-label", NB.materialEditLabel(row));
         if (k === "name") row.name_basis = { kind: "entered" };
         if (k === "name" && row.check_name) { delete row.check_name; el.closest("tr").querySelector("[data-name-check]")?.remove(); }
         if (k === "density") delete row.density_basis;

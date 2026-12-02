@@ -172,7 +172,14 @@ NB.routes.push([/^#\/new(?:\/(EXP-\d+))?$/, async function (fromId) {
   const touch = () => { NB.dirty = true; clearTimeout(touch.t); touch.t = setTimeout(() => NB.draft.save(key, st), 400); };
 
   /* --- stoichiometry table */
-  const tbody = h("tbody", {});
+  const tbody = NB.printLayout(h("tbody", {}), printing => {
+    // The print stylesheet is pinned. Restore the former inline sizing only while printing.
+    for (const cell of tbody.querySelectorAll(".plan-row-actions")) cell.style.width = printing ? "1%" : "";
+    for (const bottle of tbody.querySelectorAll(".find-bottle")) {
+      bottle.style.whiteSpace = printing ? "nowrap" : "";
+      bottle.style.display = printing ? "block" : "";
+    }
+  });
   const hazardBox = h("div", {}), proseBox = h("div", {});
   const checkBox = h("div", {});
   const invBox = h("div", {});
@@ -253,22 +260,23 @@ NB.routes.push([/^#\/new(?:\/(EXP-\d+))?$/, async function (fromId) {
         h("td", {}, num(row, "density", "Density in grams per millilitre", 58)),
         h("td", {}, row.role === "R" ? num(row, "assay", "Assay in weight percent", 50) : ""),
         h("td", {}, txt(row, "note", "Note", 76)),
-        h("td", { style: "width:1%" },
+        h("td", { class: "plan-row-actions" },
           lookup.button(row),
-          NB.state.structureReason ? null : h("button", { class: "quiet", onclick: () => NB.libraryPicker(invBox, (item, source) => {
-            if (row.smiles !== item.smiles) {
-              for (const key of ["cas", "pubchem_cid", "assay", "density", "density_basis", "bottle", "mwTyped", "derived"]) delete row[key];
-            }
-            delete row.sourceIndex;
-            if (source) {
-              row.sourceIndex = (st.structures ||= []).push(source) - 1;
-              row.sourcePosition = source.position;
-            }
-            delete row.name_basis; delete row.check_name;
-            Object.assign(row, item);
-            draw(); touch();
-          }) }, "From library"),
-          NB.hasInventory() && row.role !== "P" ? h("button", { class: "quiet", style: "white-space:nowrap;display:block", onclick: () => findBottle(row) }, "Find bottle") : null,
+          NB.rowMenu("Fill from", "Fill row " + (i + 1) + " from the library or a bottle",
+            NB.state.structureReason ? null : h("button", { class: "quiet", onclick: () => NB.libraryPicker(invBox, (item, source) => {
+              if (row.smiles !== item.smiles) {
+                for (const key of ["cas", "pubchem_cid", "assay", "density", "density_basis", "bottle", "mwTyped", "derived"]) delete row[key];
+              }
+              delete row.sourceIndex;
+              if (source) {
+                row.sourceIndex = (st.structures ||= []).push(source) - 1;
+                row.sourcePosition = source.position;
+              }
+              delete row.name_basis; delete row.check_name;
+              Object.assign(row, item);
+              draw(); touch();
+            }) }, "From library"),
+            NB.hasInventory() && row.role !== "P" ? h("button", { class: "quiet find-bottle", onclick: () => findBottle(row) }, "Find bottle") : null),
           h("button", { class: "x", "aria-label": "Remove row", onclick: () => { st.rows.splice(i, 1); draw(); } }, "Remove")));
     }));
     refresh();
@@ -374,6 +382,7 @@ NB.routes.push([/^#\/new(?:\/(EXP-\d+))?$/, async function (fromId) {
       st.rows.slice(0, species.length).forEach((r, i) => { r.sourceIndex = st.structures?.length || 0; r.sourcePosition = species[i].position; });
       (st.structures ||= []).push(draft); draw(); touch();
     } });
+  const amountExplanation = "Mass = scale × equiv × MW ÷ assay. Volume = mass ÷ density. Solvent volume = scale ÷ concentration. Theoretical product = scale × (mol per mol) × MW.";
   const page = h("div", {},
     draft && draft.data && !NB.dirty ? h("div", { class: "banner" }, h("span", {}, "An unsaved plan from " + NB.fmtTime(draft.t) + " is kept on this computer."),
       h("span", { class: "row" }, h("button", { onclick: () => { NB.state.planRestore = draft.data; NB.draft.clear(key); NB.route().then(() => { NB.dirty = true; }); } }, "Restore it"),
@@ -396,7 +405,8 @@ NB.routes.push([/^#\/new(?:\/(EXP-\d+))?$/, async function (fromId) {
         h("button", { class: "quiet", onclick: () => { st.rows.push({ role: "P", name: "", formula: "", mw: null, factor: 1 }); draw(); } }, "Add a product")),
       lookup.panel, NB.hasInventory() ? null : NB.inventoryMissing(), invBox, checkBox,
       st.rows.some(r => r.derived) ? h("p", { class: "small", style: "color:var(--needed);margin-top:8px" }, "Densities were back-calculated from the recorded mass and volume, which are rounded. Correct them if you know the value.") : null,
-      h("p", { class: "muted small", style: "margin-top:8px" }, "Mass = scale × equiv × MW ÷ assay. Volume = mass ÷ density. Solvent volume = scale ÷ concentration. Theoretical product = scale × (mol per mol) × MW.")),
+      h("details", { class: "more noprint" }, h("summary", {}, "How amounts are calculated"), h("p", { class: "small" }, amountExplanation)),
+      h("p", { class: "muted small print-only", style: "margin-top:8px" }, amountExplanation)),
     h("fieldset", {}, h("legend", {}, "Conditions and procedure"),
       f("Conditions, for example: 75 °C, 4 h", bind("conditions")),
       f("Planned procedure. Leave a blank line between paragraphs.", bind("procedure", { rows: 7 })), proseBox,

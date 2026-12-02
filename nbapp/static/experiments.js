@@ -121,7 +121,9 @@
     const state = idx.arrangement, parents = idx.parents || [], sequences = idx.sequences || [];
     const selected = new Set(), closed = new Set();
     let selecting = false;
-    const toolbar = h("span", { class: "row" }), actions = h("div", { class: "toolbar", "aria-live": "polite" });
+    const viewTools = h("span", { class: "toolgroup", role: "group", "aria-label": "View" });
+    const arrangeTools = h("span", { class: "toolgroup", role: "group", "aria-label": "Arrange" });
+    const actions = h("div", { class: "toolbar", "aria-live": "polite" });
     const body = h("div", {}), info = h("p", { class: "muted small", "aria-live": "polite" });
 
     function change(summary, edit) {
@@ -259,12 +261,13 @@
       const rows = idx.rows.filter(r => (!f.planned || r.status === "planned") && (f.type === "all" || NB.typeClass(r.type) === "t-" + f.type) &&
         (f.hits ? f.hits.includes(r.id) : [r.id, exp(r.id), r.legacy_id, r.title, r.key_result, r.status, r.type].join(" ").toLowerCase().includes(q)));
       const visible = new Set(rows.map(r => r.id));
-      const toggle = (label, enabled, run) => button(label, run, { class: enabled ? "on quiet" : "quiet", "aria-label": label, "aria-pressed": String(enabled) });
-      NB.put(toolbar, toggle("Planned", f.planned, () => { f.planned = !f.planned; draw(); }),
-        toggle("Schemes", options.schemes !== false, () => { options.schemes = options.schemes === false; remember(options); draw(); }),
-        toggle("Select", selecting, () => { selecting = !selecting; selected.clear(); draw(); }),
-        timeMode() ? button(options.oldest ? "Oldest first" : "Newest first", () => { options.oldest = !options.oldest; remember(options); draw(); }) : null,
-        button(state?.undo ? "Undo: " + state.undo : "Undo", () => persist(state, null, ""), { disabled: !state?.undo }));
+      for (const [control, pressed] of [[planned, f.planned], [schemes, options.schemes !== false], [select, selecting]]) {
+        control.className = pressed ? "on quiet" : "quiet";
+        control.setAttribute("aria-pressed", String(pressed));
+      }
+      order.textContent = options.oldest ? "Oldest first" : "Newest first";
+      if (!timeMode()) order.remove();
+      else if (!order.parentElement) arrangeBy.after(order);
       NB.put(actions, selected.size ? [h("span", {}, [...selected].map((id, i) => (i + 1) + ". " + exp(id)).join(" · ")),
         button("New parent experiment", () => createGroup(false)), button("Add to parent…", () => moveTo([...selected]), { disabled: !parents.length }),
         selected.size >= 2 ? button("New sequence", () => createGroup(true)) : null] : null);
@@ -295,16 +298,36 @@
     }
     const search = h("input", { type: "search", placeholder: "Number, ID, title or result", "aria-label": "Find experiments", value: f.query,
       oninput: e => { f.query = e.target.value; f.hits = null; draw(); }, onkeydown: e => { if (e.key === "Enter") fullText(); } });
+    const searchButton = button("Search full text", fullText);
+    const typeSelect = h("select", { "aria-label": "Type", onchange: e => { f.type = e.target.value; draw(); } },
+      ["all", "synthesis", "screening", "computational", "other"].map(v => h("option", { value: v, selected: f.type === v },
+        v === "all" ? "All types" : v[0].toUpperCase() + v.slice(1))));
+    const arrangeBy = h("label", {}, "Arrange by ", h("select", { "aria-label": "Arrange by", onchange: e => {
+      options.mode = mode = e.target.value; remember(options);
+      if (params.has("arrange")) location.hash = "#/experiments"; else draw();
+    } }, Object.entries(modes).map(([value, name]) => h("option", { value, selected: value === mode }, name))));
+    const order = button("", () => { options.oldest = !options.oldest; remember(options); draw(); });
+    const toggle = (label, run) => button(label, run, { "aria-label": label });
+    const planned = toggle("Planned", () => { f.planned = !f.planned; draw(); });
+    const schemes = toggle("Schemes", () => { options.schemes = options.schemes === false; remember(options); draw(); });
+    const select = toggle("Select", () => { selecting = !selecting; selected.clear(); draw(); });
+    const undo = button(state?.undo ? "Undo: " + state.undo : "Undo", () => persist(state, null, ""), { disabled: !state?.undo });
+    const findTools = h("span", { class: "toolgroup", role: "group", "aria-label": "Find" });
+    const toolbar = h("div", { class: "toolbar" });
+    function layoutTools(printing) {
+      if (printing) NB.put(toolbar, search, searchButton, typeSelect, arrangeBy,
+        h("span", { class: "row" }, planned, schemes, select, timeMode() ? order : null, undo));
+      else {
+        NB.put(findTools, search, searchButton, typeSelect);
+        NB.put(viewTools, arrangeBy, timeMode() ? order : null, planned, schemes);
+        NB.put(arrangeTools, select, undo);
+        NB.put(toolbar, findTools, viewTools, arrangeTools);
+      }
+    }
+    NB.printLayout(toolbar, layoutTools);
+    layoutTools(false);
     draw();
-    NB.setView(NB.pageHead({ title: "Experiments", actions: h("a", { class: "btn primary", href: "#/new" }, "Plan an experiment"), status: info }),
-      h("div", { class: "toolbar" }, search, button("Search full text", fullText),
-        h("select", { "aria-label": "Type", onchange: e => { f.type = e.target.value; draw(); } },
-          ["all", "synthesis", "screening", "computational", "other"].map(v => h("option", { value: v, selected: f.type === v },
-            v === "all" ? "All types" : v[0].toUpperCase() + v.slice(1)))),
-        h("label", {}, "Arrange by ", h("select", { "aria-label": "Arrange by", onchange: e => {
-          options.mode = mode = e.target.value; remember(options);
-          if (params.has("arrange")) location.hash = "#/experiments"; else draw();
-        } }, Object.entries(modes).map(([value, name]) => h("option", { value, selected: value === mode }, name)))), toolbar),
+    NB.setView(NB.pageHead({ title: "Experiments", actions: h("a", { class: "btn primary", href: "#/new" }, "Plan an experiment"), status: info }), toolbar,
       actions, (state?.warnings || []).map(w => h("p", { class: "note caution" }, w)), body);
     if (requested != null) await fullText();
   }]);

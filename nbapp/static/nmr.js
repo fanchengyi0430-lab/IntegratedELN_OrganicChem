@@ -203,7 +203,7 @@ NB.routes.push([/^#\/spectrum\/(EXP-\d+)\/([^/]+)\/(\d+)$/, async function (id, 
   if (!a) throw new Error("Experiment " + NB.expNo(id) + " does not list the NMR sample " + sample + ".");
   const s = a.spectra.find(x => x.acq === acq) || {};
   const info = h("p", { class: "muted" }, "Reading the spectrum…");
-  const panel = NB.spectrumPanel({ folder: a.folder, acq, onMeta: (m, ref) => {
+  const panel = NB.spectrumPanel({ folder: a.folder, acq, processing: () => s.processing || {}, onMeta: (m, ref) => {
     NB.put(info, NB.formula([(NUC[m.nucleus] || m.nucleus) + " at " + m.mhz + " MHz", m.solvent, m.scans ? m.scans + " scans" : null, m.pulprog].filter(Boolean).join(", ") + ". " +
       (ref ? "Axis re-referenced by " + (ref.correction >= 0 ? "+" : "−") + Math.abs(ref.correction).toFixed(3) + " ppm so that " + ref.solvent + " is at " + ref.target + " (found at " + ref.found.toFixed(3) + ")." : "Axis as processed (no solvent peak used for referencing).")));
   } });
@@ -293,15 +293,13 @@ NB.routes.push([/^#\/nmr\/(EXP-\d+)$/, async function (id) {
     [r.run, JSON.parse(JSON.stringify(r.measured.regions))]));
   const opt = { nd: 2 };
   const saved = Object.fromEntries(rec.runs.map(r => [r.run, savedProcessing(r)]));
-  set.processing_by_run = Object.fromEntries(rec.runs.map(r => {
-    const p = saved[r.run];
-    if (!p || p.source !== "fid") return [r.run, { source: "topspin" }];
-    const { source, lb_hz, points, phase_mode, ph0, ph1 } = p;
-    return [r.run, { source, lb_hz, points, phase_mode, ph0, ph1 }];
-  }));
+  set.processing_by_run = {};
   let rows = rec.runs.map(r => {
     const sample = d.acquisitions.find(a => a.sample === d.run_samples[r.run]);
     const h1 = sample && sample.spectra.find(s => s.nucleus === "1H");
+    const p = saved[r.run] || h1?.processing || { source: "topspin" };
+    const { source, lb_hz, points, phase_mode, ph0, ph1 } = p;
+    set.processing_by_run[r.run] = { source, lb_hz, points, phase_mode, ph0, ph1 };
     return { run: String(r.run), variable: r.variable, recorded: r.result, basis: r.basis,
       folder: h1 && sample.folder, acq: h1 && h1.acq };
   });

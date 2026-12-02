@@ -268,7 +268,7 @@
     const schemeDraft = () => opts.drafts?.().slice().reverse().find(d => d.schemeState);
     function schemeState() {
       const rec = opts.record?.() || opts.view?.record;
-      const saved = schemeDraft()?.schemeState || { smiles: rec?.reaction?.smiles,
+      const saved = schemeDraft()?.schemeState || { smiles: rec?.reaction?.smiles, arrow: rec?.reaction?.arrow,
         external: !!(opts.view?.derived.scheme && !opts.view.derived.scheme_options) };
       if (rec?.scheme_image && rec.scheme_image !== opts.view?.record.scheme_image) {
         const owned = rec.attachments?.some(a => a.path === rec.scheme_image && a.kind === "scheme" && a.note?.startsWith("RDKit reaction scheme. "));
@@ -337,7 +337,7 @@
         species[0].lockedRole = true;
         const gen = generation;
         change = await post("material-change", { target: rowTarget.id, name: rowTarget.name, before: rowTarget.smiles, after: species[0].smiles,
-          reaction: originalScheme.smiles, external: originalScheme.external });
+          reaction: originalScheme.smiles, arrow: originalScheme.arrow, external: originalScheme.external });
         if (generation !== gen) return;
       }
       const order = [...species.keys()];
@@ -362,7 +362,7 @@
         previewDraft.names = Object.fromEntries(checked().map(m => [m.position, m.selection?.name ?? m.label]));
         previewDraft.library = species.filter(m => m.saveCompound).map(m => ({ position: m.position, ...m.selection }));
         previewDraft.name_drawings = Object.fromEntries(species.filter(m => m.nameDrawing).map(m => [m.position, m.nameDrawing]));
-        if (change?.smiles) previewDraft.schemeState = { smiles: change.smiles, external: false };
+        if (change?.smiles) previewDraft.schemeState = { smiles: change.smiles, arrow: originalScheme.arrow, external: false };
         else if (!rowTarget && reaction) previewDraft.schemeState = { smiles: reaction.smiles, external: originalScheme.external && !replace.checked };
         applyToDraft(checked(), previewDraft, review ? before : null, rowTarget);
         refreshEditButtons();
@@ -636,7 +636,7 @@
     const restoredScheme = schemeDraft();
     if (restoredScheme?.target && restoredScheme.schemeState.smiles) {
       savedScheme.textContent = "Reading the edited scheme…";
-      post("parse", { text: restoredScheme.schemeState.smiles }).then(result => {
+      post("parse", { text: restoredScheme.schemeState.smiles, arrow: restoredScheme.schemeState.arrow }).then(result => {
         if (schemeDraft() === restoredScheme) NB.put(savedScheme, previewScheme(result.scheme));
       }).catch(err => { if (schemeDraft() === restoredScheme) savedScheme.textContent = err.message; });
     } else if (opts.view?.derived.scheme || opts.view?.derived.scheme_preview) savedScheme.append(NB.recordScheme(opts.view, editScheme));

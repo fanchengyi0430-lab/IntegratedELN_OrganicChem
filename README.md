@@ -63,6 +63,8 @@ These safeguards let you delegate a task and then review the result:
 
 To watch the whole loop once, open the demo notebook and follow the [walk-through](nbapp/DEMO.md). An agent rechecks a yield, the save is refused until the result has a basis, and the researcher settles one of the two questions the agent raised.
 
+You can also describe a new experiment in the agent's chat. The agent calculates the charges, draws the scheme from the structures and fetches the reference by its DOI, then shows you the draft. Nothing is saved until you approve it. The manual section [Enter an experiment through an agent's chat](nbapp/MANUAL.md#enter-an-experiment-through-an-agents-chat) shows how.
+
 The manual section [Work with an AI agent through the command line](nbapp/MANUAL.md#work-with-an-ai-agent-through-the-command-line) has the full workflow. The [record format](nbapp/SCHEMA.md) lists every field and who may write it.
 
 ## Get started
@@ -94,7 +96,7 @@ Allow about **5.5 GB for the app and one large notebook**. Reserve additional sp
 ## Where your data goes
 
 - **Nothing is sent to us.** We distribute code and reference tables and run no server. The app listens on your computer only (127.0.0.1), and your records, spectra and inventory stay in your folder.
-- **PubChem is the only outside service the app contacts.** Automatic look-up is off by default. With look-up off, you can choose **Look up in PubChem** for one structure in a preview or an exact Inventory search. This sends its structure key (InChIKey). With look-up on, a preview can check up to ten unknown keys, and an exact Inventory search can check an unmatched key automatically. **Search PubChem** sends the compound name or CAS number you reviewed. Drawings and generated names stay on your computer.
+- **PubChem and Crossref are the only outside services the app contacts.** Crossref is contacted only when someone runs the `cite` command, and it receives only the DOI given to that command. Automatic PubChem look-up is off by default. With look-up off, you can choose **Look up in PubChem** for one structure in a preview or an exact Inventory search. This sends its structure key (InChIKey). With look-up on, a preview can check up to ten unknown keys, and an exact Inventory search can check an unmatched key automatically. **Search PubChem** sends the compound name or CAS number you reviewed. With look-up on, an agent's `draft` command can check up to twenty materials, sending each one's key and the name or CAS number entered for it. Drawings and generated names stay on your computer.
 - **You choose your AI agent.** If you use a hosted agent, its provider may receive the files and command output you share under the terms of your account. Decide what you let it read, especially unpublished results.
 
 ## Status and limits

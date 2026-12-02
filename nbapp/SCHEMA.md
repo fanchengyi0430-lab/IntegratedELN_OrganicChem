@@ -76,7 +76,8 @@ Parent headings have no experiment ID or record file. Arrangement writes check t
 | `safety`, `refs` | text, list or map | R, A | Identify the source of any reference data. |
 | `bench`, `result_fields` | list of maps with `field`, `hint` | R, App, A | Prompts for recording observations and their basis. |
 | `planned_work` | map with `tlc_rows` integer, `tlc_columns` text list, `fields` prompt list | R, A | Prompts for planned TLC and purification. |
-| `reaction` | map | App, A | Preserve `smiles` (reactants>agents>products), `source` (origin and date) and `drawing` (case-relative source file in the experiment’s scheme upload folder). A drawn reaction points to its KET file, or to a regenerated RXN after a material edit, and has the source “Drawn in the app, YYYY-MM-DD”. Each import keeps fresh checksummed source attachments. |
+| `reaction` | map | App, A | Preserve `smiles` (reactants>agents>products), `source` (origin and date), `drawing` (case-relative source file in the experiment’s scheme upload folder) and optional `arrow`. A drawn reaction points to its KET file, or to a regenerated RXN after a material edit, and has the source “Drawn in the app, YYYY-MM-DD”. Entering reaction SMILES through the CLI creates a checksummed RXN attachment of kind `sketch` and records “Entered as reaction SMILES, YYYY-MM-DD” using the local date. |
+| `reaction.arrow` | optional map | App, A | Optional `above` and `below` lists each hold up to three single lines of text, at most 60 characters per line. Keep these labels with the reaction on agent edits. A material edit retains them. A replacement drawing supplies a new reaction. |
 | `scheme_image`, `scheme_alt` | path, text | R, App, A | Link the scheme and describe what it shows. |
 | `method`, `species` | lists of rows | R, A | Record the computational method and species. The first species row gives column names. |
 

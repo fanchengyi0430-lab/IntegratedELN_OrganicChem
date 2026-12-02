@@ -207,9 +207,12 @@ def _aliases(path, stamp):
     return aliases
 
 
+_PLAIN_DIGITS = str.maketrans("₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹", "01234567890123456789")
+
+
 def _alias_key(text):
-    """Records write Dess–Martin with any of several dashes."""
-    return re.sub(r"[‐‑–—]", "-", text.strip().casefold())
+    """Records write Dess–Martin with any of several dashes, and Pd(PPh₃)₄ with subscript digits."""
+    return re.sub(r"[‐‑–—]", "-", text.strip().casefold()).translate(_PLAIN_DIGITS)
 
 
 def aliases():
@@ -307,7 +310,7 @@ def search(folder, query, own_group="", limit=60):
     if not q:
         return {"total": 0, "items": [], "source": src}
     table = aliases()
-    alias_cas, names = table.get(query.strip().casefold(), ("", ()))
+    alias_cas, names = table.get(_alias_key(query), ("", ()))
     # Keep punctuated abbreviations intact before expanding each search word.
     tokens = []
     for word in query.casefold().split():

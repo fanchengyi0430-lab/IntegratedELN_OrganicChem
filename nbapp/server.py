@@ -17,12 +17,11 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import arrangement, project_setup, structure, structure_files, structure_search
+from . import VERSION, arrangement, project_setup, structure, structure_files, structure_search
 from . import attachments, chem, formatting, multiplets, fid, inventory, nmr, outputs, reference, runtime_info, store, wordsync, yamlio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
-VERSION = "1.1"
 UPLOAD_LIMIT = 200 * 1024 * 1024
 INLINE = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
           ".svg": "image/svg+xml", ".md": "text/plain; charset=utf-8", ".yaml": "text/plain; charset=utf-8",
@@ -159,7 +158,7 @@ class App:
         run_samples = {}
         for run in rec.get("runs") or []:
             if isinstance(run, dict):
-                s = case.run_sample(rec, run.get("run"))
+                s = case.run_sample(rec, run.get("run"), acqs)
                 if s:
                     run_samples[str(run.get("run"))] = s["sample"]
         return {"record": rec, "meta": meta, "derived": {
@@ -180,7 +179,7 @@ class App:
             "acquisitions": acqs, "run_samples": run_samples, "validation": case.validate(rec, rid),
             "attachments": case.attachment_states(rec), "attachment_kinds": attachments.KINDS,
             "hazards": chem.hazard_prompts(rec.get("materials"), text), "nmr_defaults": self.nmr_defaults(rec),
-            "nmr_presets": self.presets(case), "unlinked_nmr": case.unlinked_nmr(rec),
+            "nmr_presets": self.presets(case), "unlinked_nmr": case.unlinked_nmr(rec, acqs),
             "yaml": yamlio.dump(rec)}}
 
     def batch_yield(self, case, body):
@@ -192,8 +191,9 @@ class App:
         overrides = body.get("regions_by_run", {})
         if not isinstance(overrides, dict) or not all(store.valid_manual_regions(v) for v in overrides.values()):
             raise HttpError(400, "Each manual region needs increasing numeric bounds for product and standard.")
+        acqs = case.acquisitions(rec)
         for run in rec.get("runs") or []:
-            sample = case.run_sample(rec, run.get("run"))
+            sample = case.run_sample(rec, run.get("run"), acqs)
             row = {"run": str(run.get("run")), "variable": run.get("variable", ""), "recorded": run.get("result", ""),
                    "basis": run.get("basis", ""), "sample": sample["sample"] if sample else None}
             h1 = next((s for s in sample["spectra"] if s["nucleus"] == "1H"), None) if sample and sample["exists"] else None
@@ -203,6 +203,8 @@ class App:
                 row.update(folder=sample["folder"], acq=h1["acq"])
                 try:
                     settings = by_run.get(row["run"], body.get("processing", body))
+                    if isinstance(settings, dict) and "source" not in settings and h1.get("processing"):
+                        settings = {**h1["processing"], **settings}
                     spec = self.spectrum(case, sample["folder"], h1["acq"], settings)
                     manual = overrides.get(row["run"])
                     product, standard = (dict(body[k], lo=manual[k][0], hi=manual[k][1]) if manual else body[k]
@@ -535,7 +537,8 @@ def make_handler(app):
                     if action == "parse":
                         worker = getattr(self.server, "parser", None)
                         parsed = structure.parse(b.get("text"), b.get("step", 0), b.get("focus"), b.get("roles"),
-                                                 b.get("sketch") is True, worker=worker, species_only=b.get("speciesOnly") is True)
+                                                 b.get("sketch") is True, worker=worker, species_only=b.get("speciesOnly") is True,
+                                                 arrow=b.get("arrow"))
                         mode = b.get("identify")
                         if mode in ("preview", "once", "refresh"):
                             index = app.structure_indexes.setdefault(case.name, structure_search.Index())
@@ -552,7 +555,8 @@ def make_handler(app):
                         change = structure_files.material_scheme_change(
                             b.get("reaction"), b.get("target"), b.get("before"), b.get("after"), b.get("external") is True, b.get("name"))
                         if change.get("smiles"):
-                            change["scheme"] = structure.parse(change["smiles"], worker=getattr(self.server, "parser", None))["scheme"]
+                            change["scheme"] = structure.parse(change["smiles"], worker=getattr(self.server, "parser", None),
+                                                               arrow=b.get("arrow"))["scheme"]
                         return self._send(200, change)
                     if action == "pattern":
                         return self._send(200, {"svg": structure_search.pattern_svg(b.get("query"))})

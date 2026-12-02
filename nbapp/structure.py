@@ -211,7 +211,43 @@ def changed_groups(reactant, product):
     return dict(changes, reason="")
 
 
-def _scheme(rows, roles, focus=None):
+def arrow_lines(arrow):
+    """Validate record input and freeze the lines for the parser cache."""
+    if not isinstance(arrow, dict) or set(arrow) - {"above", "below"}:
+        raise StructureError("reaction.arrow must be a map with only above and below.")
+    sides = []
+    for key in ("above", "below"):
+        lines = arrow.get(key, [])
+        if (not isinstance(lines, list) or len(lines) > 3 or
+                any(not isinstance(line, str) or len(line) > 60 or line.splitlines() not in ([], [line])
+                    for line in lines)):
+            raise StructureError("reaction.arrow.%s needs up to three text lines of at most 60 characters each." % key)
+        sides.append(tuple(lines))
+    return tuple(sides)
+
+
+def _arrow_labels(lines):
+    from PIL import ImageFont
+    font = ImageFont.load_default(size=24)
+    missing = font.getmask("\U0010ffff")
+    digits = str.maketrans("₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹", "01234567890123456789")
+    warnings = []
+    def glyph(char):
+        mask = font.getmask(char)
+        if mask.size != missing.size or bytes(mask) != bytes(missing):
+            return char
+        digit = char.translate(digits)
+        if digit != char:
+            return digit
+        message = "Arrow character U+%04X is unavailable in the font and was drawn as '?'." % ord(char)
+        if message not in warnings:
+            warnings.append(message)
+        return "?"
+    labels = [["".join(glyph(c) for c in line) for line in side] for side in lines]
+    return font, labels, warnings
+
+
+def _scheme(rows, roles, focus=None, lines=None):
     from PIL import Image, ImageDraw
     sides = [[(i, rows[i]) for i in roles[r]] for r in ROLES]
     if not sides[0] or not sides[2]:
@@ -222,31 +258,49 @@ def _scheme(rows, roles, focus=None):
         change = changed_groups(molecule(rows[left]["smiles"]), molecule(rows[right]["smiles"]))
     else:
         change = {"reason": "Select a limiting reactant and main product in this step to colour the change."}
+    above, below = [], []
+    half_arrow, warnings = 46, []
+    if lines:
+        font, (above, below), warnings = _arrow_labels(lines)
+        longest = max((font.getlength(s) for s in above + below), default=0)
+        half_arrow = max(46, math.ceil(longest / 2) + 8)
+    line_height = 30
     # Keep canonical atom order identical in the MCS and image.
     def render(colour):
         cols = [max(1, math.ceil(math.sqrt(len(side)))) for side in sides]
         heights = [math.ceil(len(side) / width) * 150 for side, width in zip(sides, cols)]
-        heights[1] += 45
+        widths = [240 * width for width in cols]
+        widths[1] = max(widths[1], 2 * half_arrow + 24)
+        heights[1] += 45 + line_height * (len(above) + len(below))
         height = max(heights)
-        img = Image.new("RGB", (sum(cols) * 240, height), "white")
+        img = Image.new("RGB", (sum(widths), height), "white")
         x = 0
-        for side, width, group_height, role in zip(sides, cols, heights, ROLES):
+        for side, width, group_width, group_height, role in zip(sides, cols, widths, heights, ROLES):
             y = (height - group_height) // 2
             for j, (idx, row) in enumerate(side):
                 mark = change.get(role, {}) if colour and idx == primary.get(role) else {}
                 tile = _draw(molecule(row["smiles"]), **mark, png=True)
-                img.paste(Image.open(io.BytesIO(tile)), (x + j % width * 240, y + j // width * 150))
+                tile_x = x + (group_width - 240 * width) // 2 + j % width * 240
+                img.paste(Image.open(io.BytesIO(tile)), (tile_x, y + j // width * 150))
             if role == "agent":
-                mid = x + 120 * width
-                line = y + group_height - 24
+                mid = x + group_width // 2
+                line = y + group_height - 24 - line_height * len(below)
                 pen = ImageDraw.Draw(img)
-                pen.line((mid - 46, line, mid + 46, line), fill="black", width=3)
-                pen.polygon([(mid+46, line), (mid+33, line-6), (mid+33, line+6)], fill="black")
-            x += 240 * width
+                tip = mid + half_arrow
+                pen.line((mid - half_arrow, line, tip, line), fill="black", width=3)
+                pen.polygon([(tip, line), (tip-13, line-6), (tip-13, line+6)], fill="black")
+                for i, label in enumerate(above):
+                    pen.text((mid, line - 10 - (len(above)-1-i)*line_height), label, font=font, anchor="mb", fill="black")
+                for i, label in enumerate(below):
+                    pen.text((mid, line + 10 + i*line_height), label, font=font, anchor="mt", fill="black")
+            x += group_width
         data = io.BytesIO()
         img.save(data, format="PNG")
         return base64.b64encode(data.getvalue()).decode("ascii")
-    return dict(plain=render(False), colour=render(True) if not change["reason"] else None, reason=change["reason"])
+    scheme = dict(plain=render(False), colour=render(True) if not change["reason"] else None, reason=change["reason"])
+    if warnings:
+        scheme["warnings"] = warnings
+    return scheme
 
 
 def _point(value):
@@ -465,7 +519,7 @@ def editable_cdxml(parsed, worker=None):
     return text
 
 
-def _parse(text, step, focus=None, assignments=None, sketch=False, species_only=False):
+def _parse(text, step, focus=None, assignments=None, sketch=False, species_only=False, lines=None):
     rows, errors, groups, notes = [], [], [], []
     proposal = None
     position = 0
@@ -554,7 +608,7 @@ def _parse(text, step, focus=None, assignments=None, sketch=False, species_only=
         if roles["reactant"] and roles["product"]:
             reaction = dict(smiles=">".join(".".join(rows[i]["smiles"] for i in roles[r]) for r in ROLES), roles=roles)
             if not species_only:
-                scheme = _scheme(rows, roles, focus)
+                scheme = _scheme(rows, roles, focus, lines)
         elif assignments is None:
             errors.append(dict(position="step %d" % (step+1), reason="The arrow needs a readable reactant and product."))
     svg = None
@@ -563,7 +617,7 @@ def _parse(text, step, focus=None, assignments=None, sketch=False, species_only=
     return dict(kind=kind, molecules=rows, svg=svg, roles=roles, proposal=proposal, notes=notes, errors=errors, steps=len(groups), step=step, reaction=reaction, scheme=scheme)
 
 
-def parse(text, step=0, focus=None, roles=None, sketch=False, *, worker=None, species_only=False):
+def parse(text, step=0, focus=None, roles=None, sketch=False, *, worker=None, species_only=False, arrow=None):
     require()
     if not isinstance(text, str) or not text.strip():
         raise StructureError("Paste structure text first.")
@@ -585,7 +639,8 @@ def parse(text, step=0, focus=None, roles=None, sketch=False, *, worker=None, sp
             raise StructureError("Assign each species to at most one role.")
         assignments = tuple(tuple(roles[r]) for r in ROLES)
     run = worker.request if worker is not None else _bounded_parse
-    return run(text, step, tuple(focus) if focus is not None else None, assignments, sketch, species_only)
+    return run(text, step, tuple(focus) if focus is not None else None, assignments, sketch, species_only,
+               arrow_lines(arrow) if arrow is not None else None)
 
 
 class ParserWorker:
@@ -659,11 +714,11 @@ class ParserWorker:
 
 
 @lru_cache(maxsize=4)
-def _bounded_parse(text, step, focus, assignments, sketch, species_only=False):
+def _bounded_parse(text, step, focus, assignments, sketch, species_only=False, lines=None):
     # Native calls can block without returning to Python. A killed worker owns no notebook files.
     try:
         proc = subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), str(step), json.dumps(focus),
-                               json.dumps(assignments), str(int(sketch)), str(int(species_only))],
+                               json.dumps(assignments), str(int(sketch)), str(int(species_only)), json.dumps(lines)],
                               input=text.encode("utf-8"), capture_output=True, timeout=PARSE_SECONDS,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
@@ -694,5 +749,6 @@ if __name__ == "__main__":
     else:
         result = _reply(sys.stdin.buffer.read(MAX_BYTES+1).decode("utf-8"), int(sys.argv[1]),
                         json.loads(sys.argv[2]) if len(sys.argv) > 2 else None, json.loads(sys.argv[3]) if len(sys.argv) > 3 else None,
-                        len(sys.argv) > 4 and sys.argv[4] == "1", len(sys.argv) > 5 and sys.argv[5] == "1")
+                        len(sys.argv) > 4 and sys.argv[4] == "1", len(sys.argv) > 5 and sys.argv[5] == "1",
+                        json.loads(sys.argv[6]) if len(sys.argv) > 6 else None)
         sys.stdout.buffer.write(json.dumps(result).encode("utf-8"))

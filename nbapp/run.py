@@ -7,7 +7,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from nbapp import attachments, project_setup, reference, server, store, structure_files, yamlio  # noqa: E402
+from nbapp import attachments, citation, project_setup, reference, server, store, structure_files, yamlio  # noqa: E402
 
 
 class Parser(argparse.ArgumentParser):
@@ -23,23 +23,29 @@ def parser():
     common.add_argument("--lookup", choices=("pubchem", "off"), help="override reference look-up for this run")
     ap = Parser(description="Integrated Notebook for Organic Chemistry", parents=[common])
     sub = ap.add_subparsers(dest="command")
-    for name in ("serve", "validate", "build", "cases", "ids", "show", "save", "new", "init", "attach", "lookup", "rules", "demo"):
+    for name in ("serve", "validate", "build", "cases", "ids", "show", "save", "new", "init", "attach", "lookup", "cite", "draft", "rules", "demo"):
         cmd = sub.add_parser(name, parents=[common])
         if name == "rules":
             cmd.add_argument("--print", action="store_true", dest="print_rules")
         if name in ("validate", "build"):
             cmd.add_argument("case", nargs="?")
-        if name in ("ids", "show", "save", "new", "init", "attach"):
+        if name in ("ids", "show", "save", "new", "init", "attach", "draft"):
             cmd.add_argument("case")
         if name in ("show", "save", "attach"):
             cmd.add_argument("id")
         if name == "show":
             cmd.add_argument("--json", action="store_true")
-        if name == "lookup":
-            cmd.add_argument("query")
+        if name in ("cite", "lookup"):
+            cmd.add_argument("doi" if name == "cite" else "query")
             cmd.add_argument("--json", action="store_true")
             cmd.add_argument("--refresh", action="store_true")
-        if name in ("save", "new"):
+        if name == "cite":
+            cmd.add_argument("--case")
+        if name == "draft":
+            cmd.add_argument("--out")
+            cmd.add_argument("--scheme")
+            cmd.add_argument("--json", action="store_true")
+        if name in ("save", "new", "draft"):
             cmd.add_argument("--file", required=True)
         if name in ("save", "new", "attach"):
             cmd.add_argument("--by", required=True)
@@ -61,14 +67,14 @@ def parser():
     return ap
 
 
-def _record_file(path):
+def _record_file(path, *, intake=False):
     try:
         with open(path, encoding="utf-8-sig") as fh:
             rec = json.load(fh) if path.lower().endswith(".json") else yamlio.load(fh.read())
     except (ValueError, yamlio.YAMLError) as e:
-        raise store.StoreError("Invalid record file: %s" % e)
+        raise store.StoreError("Invalid %s file: %s" % ("intake" if intake else "record", e))
     if not isinstance(rec, dict):
-        raise store.StoreError("The file must contain a full record.")
+        raise store.StoreError("The intake file must contain a map of fields." if intake else "The file must contain a full record.")
     return rec
 
 
@@ -111,6 +117,29 @@ def _run(args):
     if command == "serve":
         server.serve(args.root, port=getattr(args, "port", None), open_browser=not getattr(args, "no_browser", False),
                      lookup=getattr(args, "lookup", None))
+        return 0
+    if command == "draft":
+        from nbapp import draft
+        return draft.command(project, args, _record_file)
+    if command == "cite":
+        doi = citation.normalize_doi(args.doi)
+        case = project.case(args.case) if args.case else None
+        result = citation.cite(args.root, doi, args.refresh)
+        if case:
+            result["number"], result["known"] = citation.reference_number(case, result["doi"])
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False))
+        else:
+            print(result["citation"])
+            print("Title:", result["title"])
+            print("Authors as received:", "; ".join(
+                ", ".join(k + "=" + a[k] for k in ("given", "family", "name") if k in a)
+                for a in result["authors"]))
+            print("Type:", result["type"])
+            print("Cached:" if result["cached"] else "Retrieved:", result["retrieved"])
+            if case:
+                print("Reference number: %d (%s)" % (result["number"], "known" if result["known"] else "next free"))
+            print("Check the title and the author names against the paper.")
         return 0
     if command == "lookup":
         provider = getattr(args, "lookup", server.load_config(args.root)["reference_lookup"])
@@ -160,15 +189,26 @@ def _run(args):
                 print("# hash: " + meta["hash"])
                 print(yamlio.dump(rec), end="")
         elif command == "save":
-            result = case.write(args.id, _record_file(args.file), expect_hash=args.expect, by=args.by,
+            rec = _record_file(args.file)
+            # Refuse bad input before creating even a first lock file. The store rechecks the locked record.
+            if rec.get("reaction"):
+                structure_files.reaction_sources(rec, case.read(args.id)[0])
+            result = case.write(args.id, rec, expect_hash=args.expect, by=args.by,
                                 summary=args.summary, via="cli", dry_run=args.dry_run, include_changes=True)
             for note in result["notes"]:
                 print("%s: %s" % (note["level"], note["msg"]))
             _print_changes(result.get("changes", []))
             print(("Would save" if args.dry_run else "Saved") if result["changed"] else "Unchanged")
         elif command == "new":
-            result = case.create(_record_file(args.file), by=args.by, via="cli")
+            rec = _record_file(args.file)
+            sources = structure_files.reaction_sources(rec)
+            result = case.create(rec, by=args.by, via="cli", structures=sources)
             print(result["id"], result["hash"])
+            if result.get("scheme_image"):
+                print(result["scheme_image"])
+            if sources:
+                for note in result["notes"]:
+                    print("%s: %s" % (note["level"], note["msg"]))
         else:
             result = case.attach(args.id, args.path, args.kind, sample=args.sample, run=args.run, by=args.by,
                                  note=args.note, via="cli")

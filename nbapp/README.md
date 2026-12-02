@@ -39,7 +39,11 @@ Select the notebook title in the top bar to switch notebooks. Open **Menu** to b
 
 ## Where your data goes
 
-Nothing goes to us. We distribute code and reference tables and never receive notebook data: there is no server of ours, and records, spectra and the inventory stay in your folder. The app listens on this computer only (127.0.0.1). The only requests it can send out go to PubChem, in four cases. With look-up switched on, a structure preview sends the InChIKey of each species this notebook does not already know, up to ten per preview. With look-up off, a row sends its InChIKey only when you press its look-up button. An exact structure search in Inventory sends the InChIKey of the drawn structure when the notebook has no match for it: when you press **Look up in PubChem** with look-up off, and without a press with look-up on. A search for a typed name or CAS number sends what you typed. Drawings, structures and generated names stay on this PC.
+Nothing goes to us. We distribute code and reference tables and never receive notebook data: there is no server of ours, and records, spectra and the inventory stay in your folder. The app listens on this computer only (127.0.0.1). Its external reference services are PubChem and Crossref.
+
+The app contacts PubChem in the following cases. With look-up switched on, a structure preview sends the InChIKey of each species this notebook does not already know, up to ten per preview. With look-up off, a row sends its InChIKey only when you press its look-up button. An exact structure search in Inventory sends the InChIKey of the drawn structure when the notebook has no match for it: when you press **Look up in PubChem** with look-up off, and without a press with look-up on. A search for a typed name or CAS number sends what you typed. With look-up on, the `draft` command can send a material’s InChIKey and its entered name or CAS number, for up to twenty rows. A row with `lookup: false` sends nothing. With look-up off, `draft` sends nothing. Drawings, structures and generated names stay on this PC.
+
+Only the `cite` command contacts Crossref. When someone runs it, the only notebook information it sends is the DOI it was given. A cached citation is read locally unless the caller asks for a refresh.
 
 ## Safeguards
 
@@ -79,6 +83,7 @@ The per-experiment layout also accepts instrument folder names starting with the
 - `<case>/index.md` and the notebook `.docx` on rebuild. The built-in export gives the case a front page, one entry per experiment, embedded PNG or JPEG schemes, and a list of attachments.
 - An enabled look-up writes `<root>/reference_cache/pubchem/<CID>.json` and a query-to-CID index in `index.sqlite3`. Each JSON file keeps the identity, original candidate texts, parsed values and units, sources, retrieval date and request URLs.
 - The same SQLite index stores dated InChIKey results, including PubChem's title and systematic name on a hit and a dated miss on no match.
+- `<root>/reference_cache/crossref/` holds one JSON file per requested DOI with the citation, source fields, retrieval date and request URL.
 
 Keep acquisition number folders and their `pdata/1/` files together. Use `attach` on the command line to register a whole folder or **Attach file** on the experiment page for individual files up to 200 MB.
 
@@ -124,14 +129,16 @@ Run `py -3 nbapp\run.py` followed by any command below. Put `--root "<project fo
 | `rules --print` | Print the agent rules with this folder's command line. |
 | `cases` and `ids "<case>"` | List case names or experiment IDs, one per line. |
 | `show "<case>" EXP-### [--json]` | Print the YAML record with a hash comment, or a JSON object with `record` and `hash`. |
-| `new "<case>" --file <path> --by "<name>"` | Create a record from YAML or JSON. Prints the new ID and hash. |
-| `save "<case>" EXP-### --file <path> --by "<name>" [--expect <hash>] [--summary "..."] [--dry-run]` | Print validation notes, old and new values, and the basis of a changed result. A dry run previews the same changes before saving. |
+| `new "<case>" --file <path> --by "<name>"` | Create a record from YAML or JSON. A reaction SMILES without a drawing generates an editable source and scheme. Prints the ID, hash and any new scheme image path. |
+| `save "<case>" EXP-### --file <path> --by "<name>" [--expect <hash>] [--summary "..."] [--dry-run]` | A changed reaction SMILES or arrow regenerates an app scheme. A supplied scheme is kept. Preview the changes, validation notes and result basis with `--dry-run`. |
 | `attach "<case>" EXP-### <path> --kind <kind> --by "<name>" [--sample S] [--run N] [--note "..."]` | Attach a file or instrument folder. See the record format for allowed kinds. |
 | `validate ["<case>"] [--deep]` | Check records and attachments. |
 | `build "<case>"` | Rebuild the notebook and index. |
 | `lookup "<name or CAS>" [--json] [--refresh]` | Fetch or read one compound using the same opt-in and cache as the browser. |
+| `draft "<case>" --file <intake> [--out <record>] [--scheme <png>] [--json]` | Calculate charges, check structures and preview a planned record and scheme outside the notebook. |
+| `cite "<DOI>" [--case "<case>"] [--json] [--refresh]` | Fetch or read a cached Crossref citation and the names to check against the paper. Include a case to find its reference number. |
 
-Exit codes are 0 for success or unchanged, 1 for validation, usage, disabled look-up, network or ambiguous-name errors, 2 for a stale hash, and 3 for a missing case, record, file or compound. Use the CLI to save agent edits.
+Exit codes are 0 for success or unchanged, 1 for validation, usage, disabled look-up, network or ambiguous-name errors, 2 for a stale hash, and 3 for a missing case, record, file, compound or Crossref DOI. Use the CLI to save agent edits.
 
 ## Packaged runtime
 

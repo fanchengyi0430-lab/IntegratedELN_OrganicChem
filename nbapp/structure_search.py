@@ -5,7 +5,7 @@ import hashlib
 import re
 import threading
 
-from . import chem, reference, structure as st, yamlio
+from . import chem, inventory, reference, structure as st, yamlio
 
 
 @lru_cache(maxsize=4096)
@@ -409,13 +409,28 @@ def resolve(text, case, index, inventory_rows):
         mol = st.Chem.MolFromInchi(text) if text.startswith("InChI=") else st.molecule(text)
     if mol and mol.GetNumAtoms() and all(a.GetAtomicNum() for a in mol.GetAtoms()):
         return [dict(smiles=st.Chem.MolToSmiles(mol), molfile=st.Chem.MolToMolBlock(mol), source="InChI" if text.startswith("InChI=") else "SMILES")]
+    return resolve_local(text, sources(case, index, inventory_rows))
+
+
+def resolve_local(text, rows, *, aliases=False):
+    """Match the Draw dialog's stored labels. For intake, also resolve synonymous names and CAS."""
+    term = inventory._alias_key(text) if aliases else text.strip().casefold()
+    terms = {term}
+    if aliases:
+        table = inventory.aliases()
+        cas = table[term][0] if term in table else term
+        terms.add(cas)
+        terms.update(spelling for spelling, (number, _) in table.items() if number == cas)
     found = {}
-    for row, source, _ in sources(case, index, inventory_rows):
-        if any(str(row.get(k, "")).casefold() == text.casefold() for k in ("name", "id", "compound_id", "cas", "label")):
+    for row, source, _ in rows:
+        labels = (str(row.get(k, "")) for k in ("name", "id", "compound_id", "cas", "label"))
+        if any((inventory._alias_key(label) if aliases else label.casefold()) in terms for label in labels):
             entry = _entry(row["smiles"]) if row.get("smiles") else None
             if entry:
-                found.setdefault(st.Chem.MolToSmiles(entry[0]), dict(smiles=row["smiles"], molfile=st.Chem.MolToMolBlock(entry[0]),
-                                                                      name=row.get("name"), source=source))
+                key = entry[1] if aliases else st.Chem.MolToSmiles(entry[0])
+                if key not in found:
+                    found[key] = dict(smiles=row["smiles"], molfile=st.Chem.MolToMolBlock(entry[0]),
+                                      name=row.get("name"), source=source)
     return list(found.values())
 
 
@@ -430,16 +445,13 @@ def _difference(smiles, other):
     return ", ".join(k for k in a if a[k] != b[k]) or "different InChI layers"
 
 
-def identify(case, index, inventory_rows, species, provider, propose, client=None, *, once=False, refresh=False):
-    """Identify the parsed species in drawing order. Only a validated key reaches the client."""
-    if once and len(species) != 1:
-        raise st.StructureError("Choose one species for this look-up.")
+def identity_index(rows, wanted=None):
+    """Group Draw's local name evidence by connectivity, retaining full identity and provenance."""
     local = {}
-    wanted = {m["inchikey"][:14] for m in species}
-    for row, source, kind in sources(case, index, inventory_rows):
+    for row, source, kind in rows:
         entry = _entry(row["smiles"]) if isinstance(row.get("smiles"), str) else None
         key = entry[1] if entry else row.get("inchikey")
-        if not isinstance(key, str) or key[:14] not in wanted:
+        if not isinstance(key, str) or (wanted is not None and key[:14] not in wanted):
             continue
         name = "" if row.get("check_name") else row.get("name") or ""
         if kind == "library":
@@ -454,6 +466,26 @@ def identify(case, index, inventory_rows, species, provider, propose, client=Non
             hit["source"] = "Bottle " + " · ".join(str(row[k]) for k in ("barcode", "product", "location") if row.get(k))
             hit["bottle"] = {k: v for k, v in row.items() if not k.startswith("_")}
         local.setdefault(key[:14], []).append((key, hit, row.get("smiles") if entry else None))
+    return local
+
+
+def notebook_matches(m, local):
+    key = m["inchikey"]
+    exact, close = [], []
+    for other, hit, smiles in local.get(key[:14], []):
+        if key == other:
+            exact.append(hit)
+        else:
+            close.append(dict(name=hit["name"], source=hit["source"], difference=_difference(m["smiles"], smiles)))
+    uses = Counter(h["name"].casefold() for h in exact if h["kind"] == "record")
+    return sorted(exact, key=lambda h: -uses[h["name"].casefold()]), close
+
+
+def identify(case, index, inventory_rows, species, provider, propose, client=None, *, once=False, refresh=False):
+    """Identify the parsed species in drawing order. Only a validated key reaches the client."""
+    if once and len(species) != 1:
+        raise st.StructureError("Choose one species for this look-up.")
+    local = identity_index(sources(case, index, inventory_rows), {m["inchikey"][:14] for m in species})
     results, lookups = {}, {}
     for m in species:
         key = m["inchikey"]
@@ -461,16 +493,10 @@ def identify(case, index, inventory_rows, species, provider, propose, client=Non
         identity = key, m["smiles"]
         if identity in results:
             continue
-        exact, close = [], []
-        for other, hit, smiles in local.get(key[:14], []):
-            if key == other:
-                exact.append(hit)
-            else:
-                close.append(dict(name=hit["name"], source=hit["source"], difference=_difference(m["smiles"], smiles)))
+        exact, close = notebook_matches(m, local)
         result = results[identity] = dict(close=close)
         if exact:
-            uses = Counter(h["name"].casefold() for h in exact if h["kind"] == "record")
-            result.update(state="notebook", matches=sorted(exact, key=lambda h: -uses[h["name"].casefold()]))
+            result.update(state="notebook", matches=exact)
             continue
         result["state"] = "unsearched"
         if once or provider == "pubchem" and (key in lookups or len(lookups) < 10):

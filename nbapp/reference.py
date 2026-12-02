@@ -1,4 +1,4 @@
-"""Explicit, single-compound PubChem requests and project-local reference records."""
+"""Shared HTTPS reference transport and explicit PubChem compound lookup."""
 import datetime
 import http.client
 import json
@@ -35,13 +35,17 @@ class _NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
-def fetch_json(url):
+def _https_json(url, host, service, user_agent):
     parts = parse.urlsplit(url)
-    if parts.scheme != "https" or parts.netloc != "pubchem.ncbi.nlm.nih.gov":
-        raise LookupError("Reference requests must use PubChem over HTTPS.")
-    req = request.Request(url, headers={"User-Agent": "nbapp-notebook", "Accept": "application/json"})
+    if parts.scheme != "https" or parts.netloc != host:
+        raise LookupError("Reference requests must use %s over HTTPS." % service)
+    req = request.Request(url, headers={"User-Agent": user_agent, "Accept": "application/json"})
     with request.build_opener(_NoRedirect()).open(req, timeout=10) as response:
         return json.load(response)
+
+
+def fetch_json(url):
+    return _https_json(url, "pubchem.ncbi.nlm.nih.gov", "PubChem", "nbapp-notebook")
 
 
 class RateLimit:
@@ -143,30 +147,39 @@ def check_query(query):
     return query.strip()
 
 
-class PubChem:
-    def __init__(self, fetcher=fetch_json, limiter=None):
+class ReferenceClient:
+    def __init__(self, fetcher, limiter=None):
+        self.requests_sent = 0
         self.fetcher = fetcher
         self.limiter = limiter or _LIMIT
 
     def _get(self, url):
         self.limiter.wait()
         try:
+            self.requests_sent += 1
             doc = self.fetcher(url)
         except error.HTTPError as exc:
             if exc.fp is not None:
                 exc.close()
             if exc.code == 404:
-                raise NoMatch("No PubChem match.") from exc
-            raise LookupError("PubChem returned HTTP %d. Try again later." % exc.code) from exc
+                raise NoMatch("No %s match." % self.service) from exc
+            raise LookupError("%s returned HTTP %d. Try again later." % (self.service, exc.code)) from exc
         except (TimeoutError, socket.timeout) as exc:
-            raise LookupError("PubChem timed out. Try again later.") from exc
+            raise LookupError("%s timed out. Try again later." % self.service) from exc
         except (OSError, ValueError, http.client.HTTPException) as exc:
             if isinstance(getattr(exc, "reason", None), (TimeoutError, socket.timeout)):
-                raise LookupError("PubChem timed out. Try again later.") from exc
-            raise LookupError("Could not read the PubChem response. Check the connection and try again.") from exc
+                raise LookupError("%s timed out. Try again later." % self.service) from exc
+            raise LookupError("Could not read the %s response. Check the connection and try again." % self.service) from exc
         if not isinstance(doc, dict) or "Fault" in doc:
-            raise LookupError("PubChem could not complete this request.")
+            raise LookupError("%s could not complete this request." % self.service)
         return doc
+
+
+class PubChem(ReferenceClient):
+    service = "PubChem"
+
+    def __init__(self, fetcher=fetch_json, limiter=None):
+        super().__init__(fetcher, limiter)
 
     def identity(self, query, *, by_key=False):
         if by_key:

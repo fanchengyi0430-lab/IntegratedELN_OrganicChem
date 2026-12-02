@@ -37,7 +37,7 @@ def _record_fields(rec):
                planned=bool(rec.get("planned")), runs=len(rec.get("runs") or []), error=rec.get("_error"),
                flags={tier: flags[tier] for tier in store.TIERS})
     # Keep only record fields needed to refresh filesystem-dependent facts.
-    files = {k: rec[k] for k in ("id", "scheme_image", "nmr") if k in rec}
+    files = {k: rec[k] for k in ("id", "scheme_image", "nmr", "attachments") if k in rec}
     return row, files, drawable, materials
 
 

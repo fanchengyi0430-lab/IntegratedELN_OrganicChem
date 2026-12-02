@@ -37,17 +37,9 @@ The packaged Windows runtime includes Python, numpy, RDKit and Pillow. With your
 
 ## Start a notebook
 
-1. Choose **Start a notebook**. In a new project with no notebooks, this form opens automatically.
-2. Enter a folder name. A title and researcher name are optional.
-3. Choose **Create notebook**. Open **Plan an experiment** when you are ready to add the first record.
+Choose **Start a notebook** (the form opens automatically in an empty project), enter a folder name and optionally a title and researcher, then choose **Create notebook**. Open **Plan an experiment** to add the first record. To keep a notebook in a separate project, create an empty folder and launch `py -3 nbapp\run.py --root 'C:\path\to\my notebook project'`.
 
-The project folder holds rules for AI agents that the researcher can edit. To try the app with teaching records, choose **Open a demo notebook** here or under **Menu → Tools**. [Demo walk-through](DEMO.md)
-
-To keep a notebook in a separate project, create an empty folder and launch the app with that folder as its root.
-
-```powershell
-py -3 nbapp\run.py --root 'C:\path\to\my notebook project'
-```
+The project folder holds editable rules for agents. To try the teaching records, choose **Open a demo notebook** here or under **Menu → Tools**. [Demo walk-through](DEMO.md)
 
 ## Plan an experiment
 
@@ -58,9 +50,7 @@ py -3 nbapp\run.py --root 'C:\path\to\my notebook project'
 
 In **Find bottle**, type at least two characters of a name, abbreviation, product number, barcode, CAS number or formula. Use the arrow keys and Enter to pick a bottle. Esc clears the search.
 
-For older screening records, you can fill in the metric in **Edit**. If you change the primary metric after recording a run result, the app warns you and records the change in the change log. Review earlier run values against the new metric before comparing them.
-
-The boiling-point prompt names the source and review status of the shipped reference value. If a solvent is heated above this value, state the vessel or reflux setup in the conditions or procedure.
+For older screening records, you can fill in the metric in **Edit**. If you change the primary metric after recording a run result, the app warns you and records the change in the change log. Review earlier run values against the new metric before comparing them. The boiling-point prompt names the source and review status of the shipped reference value. If a solvent is heated above this value, state the vessel or reflux setup in the conditions or procedure.
 
 ## Find a bottle in Inventory
 
@@ -70,9 +60,7 @@ The demo notebook includes a small fictional inventory when the project has no e
 
 Search by name, CAS number, abbreviation, formula, supplier product number or barcode. For example, **DBU** finds bottles registered under its CAS number. Alternate spellings such as **CH2Cl2** work too. The editable abbreviation table in `nbapp/data/aliases.yaml` lists the CAS number, bottle names and alternate spellings for each abbreviation.
 
-Under **Search by structure**, enter SMILES or choose **Draw**. An exact search compares stored structures and also finds bottles by CAS numbers associated with the same InChIKey in the compound library, record materials or local look-up cache. When the notebook has no match, **Look up in PubChem** checks that single structure. Enabling PubChem look-up allows that check automatically. The result is cached.
-
-The page counts bottles with a readable exported SMILES or a structure cached by CAS number. Substructure and similarity searches cover those bottles. Set the Tanimoto threshold for similarity. With RDKit unavailable, use the text search.
+Under **Search by structure**, enter SMILES or choose **Draw**. An exact search compares stored structures and also finds bottles by CAS numbers associated with the same InChIKey in the compound library, record materials or local look-up cache. When the notebook has no match, **Look up in PubChem** checks that single structure. Enabling PubChem look-up allows that check automatically. The result is cached. The page counts bottles with a readable exported SMILES or a structure cached by CAS number. Substructure and similarity searches cover those bottles. Set the Tanimoto threshold for similarity. With RDKit unavailable, use the text search.
 
 ## Open flags
 
@@ -137,9 +125,7 @@ A repeat search uses the project's dated copy, including when offline. **Refresh
 3. Use the arrows to reorder the included sections. The card prints with the normal page margin. Turn on **Clip band** to leave space for a binder clip between sections.
 4. Select **Print on one page** and review the preview. If the card is too long, the app displays a message. You can also fill in the card on screen and select **Save entries**.
 
-For a material without a picked bottle, **Kept in** shows up to two bottles on the card or three in a planned experiment’s Materials table. The app tries the material or abbreviation CAS first, then a strict bottle name. A shared CAS can identify other bottles with different labels. Check the label on a name match. Your group comes first among available bottles. Empty bottles come last. Select **+… more** to open the Inventory search. A bottle you picked in the planner takes precedence.
-
-The browser remembers the layout for each notebook and the hidden hazard prompts for each experiment. Procedure tick marks also stay in this browser. Use **Reset layout** to restore the default card layout.
+For a material without a picked bottle, **Kept in** shows up to two bottles on the card or three in a planned experiment’s Materials table. The app tries the material or abbreviation CAS first, then a strict bottle name. A shared CAS can identify other bottles with different labels. Check the label on a name match. Your group comes first among available bottles. Empty bottles come last. Select **+… more** to open the Inventory search. A bottle you picked in the planner takes precedence. The browser remembers the layout for each notebook and the hidden hazard prompts for each experiment. Procedure tick marks also stay in this browser. Use **Reset layout** to restore the default card layout.
 
 ## Record results and their basis
 
@@ -198,30 +184,61 @@ This page is off by default. Set `schedule_and_supplies: "on"` in the app settin
 
 ## Work with an AI agent through the command line
 
-Ask the agent to read the project folder's `AGENTS.md` first. Starting a notebook fills this file from `data/AGENTS.template.md` with the command for that folder. Claude reads the same rules through `CLAUDE.md`. Run `rules` to install missing files in an older project, or `rules --print` to read the filled template.
+Ask the agent to read the project’s `AGENTS.md`. Starting a notebook installs it from `data/AGENTS.template.md`. Claude uses the same rules through `CLAUDE.md`. Use `rules` to install missing files in an existing project, or `rules --print` to see the filled template.
 
-Ask the agent to read and save records through `run.py`. Give it the project folder, case, experiment ID and author to put in the change log. In an independent project, include `--root '<project folder>'` in every command. Run these examples in the project folder after replacing the example values.
+Give the agent the project folder, case, experiment ID and change-log author. From the project folder, start commands with `py -3 nbapp\run.py`, or use the packaged Python for structures. For an independent project, include `--root "<project folder>"` every time. Use `cases` and `ids "My Case"` to find an experiment.
 
-```powershell
-py -3 nbapp\run.py cases
-py -3 nbapp\run.py ids 'My Case'
-py -3 nbapp\run.py show 'My Case' EXP-001
-py -3 nbapp\run.py save 'My Case' EXP-001 --file edit.yaml --by 'Agent' --expect '<hash>' --dry-run
-py -3 nbapp\run.py save 'My Case' EXP-001 --file edit.yaml --by 'Agent' --expect '<hash>'
-py -3 nbapp\run.py validate 'My Case'
+1. Read `show "My Case" EXP-001`. Keep its hash and all fields outside the edit.
+2. Preview with `save "My Case" EXP-001 --file edit.yaml --by "Agent" --expect "<hash>" --dry-run`. Review the old and new values, row changes, validation notes and the basis of each changed result. If the hash is stale, read the record again and review the differences.
+3. On approval, repeat the save without `--dry-run`, then `validate` and `build`. Use `attach "<case>" EXP-001 <path> --kind <kind> --by "<name>"` to register a file or instrument folder. The [demo walk-through](DEMO.md) shows a refused edit and a review response.
+
+For a first scheme, give `new` or `save` a reaction such as `reaction: {smiles: "CCO>>CC=O", arrow: {above: ["oxidation"], below: ["room temperature"]}}` and omit `reaction.drawing`. Separate the reactant, agent and product fields with two `>` separators. Agent structures are drawn. An empty middle field leaves the arrow for text. Each side of the arrow accepts three lines of 60 characters. The app links matching materials, stores an editable RXN and prints the scheme path on creation. On later edits keep the drawing, change the arrow or SMILES, and preview with `--dry-run`. Saving regenerates an app scheme, retains earlier files and keeps a supplied scheme.
+
+Use `cite '10.15227/orgsyn.012.0022' --case 'Demo notebook'` for the demo reference. Enter a bare DOI, a `doi:` prefix or an HTTPS doi.org address. Check the title, authors and publication type against the paper. The result supplies the citation and number for `sources.refs`. Crossref receives only the DOI on an explicit fetch. Repeat calls use the cache. Add `--refresh` for a fresh copy or `--json` for structured output. See the [record format](SCHEMA.md) and [full command list](README.md).
+
+## Enter an experiment through an agent's chat
+
+Describe the experiment in your own words. For example, “Plan the Suzuki coupling of 4-bromoanisole at 2 mmol, using 1.2 equivalents of phenylboronic acid. Use the procedure from this paper.” Include the limiting reagent, any conditions or changes and the paper’s DOI if you have it. The agent prepares an intake file outside the case folders, then shows you the scheme image and a review with calculated charges, structure sources, generated names, reference numbers, hazard prompts and notes. Before saying **save**, compare the structures with the generated names, check the limiting reagent, equivalents and amounts, and check each reference title against the paper. Resolve any differing names and review any name marked `not checked`. RDKit draws the scheme. You can redraw it in the app by double-clicking it.
+
+The intake accepts YAML or JSON. Give a title, question and positive scale, and identify the limiting reactant with `equiv: 1`. Each material needs a name, SMILES or CAS number. Scale is in mmol, density in g/mL, assay in wt% and solvent concentration in mol/L. Give the source of each density in `density_basis`. For a product, `factor` is moles per mole of limiting reagent. For an agent, `draw: true` puts its structure on the agent side. An optional `arrow` map replaces the automatic text with `above` and `below` lists. Each side accepts three lines of up to 60 characters.
+
+```yaml
+title: Suzuki coupling of 4-bromoanisole
+type: synthesis
+question: Does the literature procedure give the biaryl on 2 mmol?
+scale: 2
+materials:
+  - {role: R, name: 4-bromoanisole, smiles: "COc1ccc(Br)cc1", equiv: 1}
+  - {role: R, name: phenylboronic acid, smiles: "OB(O)c1ccccc1", equiv: 1.2}
+  - {role: A, name: "Pd(PPh3)4", formula: C72H60P4Pd, equiv: 0.03}
+  - {role: A, name: potassium carbonate, cas: 584-08-7, equiv: 2}
+  - {role: S, name: "1,4-dioxane/water 4:1", conc: 0.2}
+  - {role: P, name: 4-methoxybiphenyl, smiles: "COc1ccc(-c2ccccc2)cc1"}
+conditions: 90 °C, 16 h, under nitrogen
+procedure: |
+  First paragraph.
+
+  Second paragraph.
+procedure_basis: literature (ref 1), rescaled from 10 mmol
+safety: ...
+refs: ["10.1234/example.doi"]
 ```
 
-Start a draft with the full record from `show`, keep fields you do not edit and use the hash shown there. If a newer save changes the hash, read the record again and review the differences before retrying. To create a record from a draft, use `new '<case>' --file <path> --by '<name>'`. To register a file or folder, use `attach '<case>' EXP-001 <path> --kind <kind> --by '<name>'`.
+Synthesis is the default. For `screening` or `screening (isolation)`, include `metric_kind` and `metric`. Give each optional run a `run` label and a `variable`. Use `legacy_id` for an existing identifier and `flags` for open questions, each with `tier` (blocking, needed or nice) and `text`. A procedure can also be a list of paragraphs. Replace the example DOI with the paper's DOI. Use the packaged Python for structured rows. From the project folder, run the first two commands to prepare the review. On the researcher's approval, run the final three. For a separate project, give each command `--root "<project folder>"`.
 
-Review the dry run's old and new values, added and removed rows, validation notes and the basis beside each changed result. Once the researcher accepts the changes, repeat the save with the same file and hash, then validate and build. The [demo walk-through](DEMO.md) includes a refused edit and a review response.
+```powershell
+nbapp\runtime\python.exe nbapp\run.py cite "<DOI>" --case "My Case"
+nbapp\runtime\python.exe nbapp\run.py draft "My Case" --file intake.yaml --out planned.yaml --scheme scheme.png
+nbapp\runtime\python.exe nbapp\run.py new "My Case" --file planned.yaml --by "Agent"
+nbapp\runtime\python.exe nbapp\run.py validate "My Case"
+nbapp\runtime\python.exe nbapp\run.py build "My Case"
+```
 
-See the [record format](SCHEMA.md) for field names and the [app reference](README.md) for the full command list.
+With look-up off, `draft` sends nothing. With look-up on, up to twenty rows can send their InChIKey and their name or CAS number to PubChem. Add `lookup: false` to keep a row private, or pass `--lookup off` for the entire draft. Density candidates show their original text and source for you to review before the agent enters a density. DOI citations come from the local `cite` cache.
 
 ## Back up by copying the folder
 
-To archive one experiment from a new notebook, choose **Open the experiment folder** and copy the entire ID folder. Keep its ID when placing the copy under another per-experiment notebook’s `experiments/` directory. The journal and save history belong to the original case.
-
-For a full backup, save open edits and close the app and Word. Copy the whole project folder to your backup location. Include the case folders, records, linked files, follow-ups and build settings. If you use an independent project root, copy that folder. Card layout and tick marks stay in browser storage.
+To archive one experiment from a new notebook, choose **Open the experiment folder** and copy the entire ID folder. Keep its ID when placing the copy under another per-experiment notebook’s `experiments/` directory. The journal and save history belong to the original case. For a full backup, save open edits and close the app and Word. Copy the whole project folder to your backup location. Include the case folders, records, linked files, follow-ups and build settings. If you use an independent project root, copy that folder. Card layout and tick marks stay in browser storage.
 
 ## What the app does not do
 

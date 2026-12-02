@@ -60,7 +60,11 @@ def _record_scheme(rec, parsed, text, step=0, focus=None, sketch=False, worker=N
             mol = structure.molecule(structure.material_smiles(rec, material))
             key = structure.Chem.MolToInchiKey(mol) if mol else material.get("inchikey")
             selected[i] = next((j for j in roles[role] if parsed["molecules"][j]["inchikey"] == key), -1)
-    return (parsed if selected == initial else structure.parse(text, step, selected, roles, sketch, worker=worker))["scheme"]
+    if selected == initial:
+        return parsed["scheme"]
+    reaction = rec.get("reaction")
+    arrow = reaction.get("arrow") if isinstance(reaction, dict) else None
+    return structure.parse(text, step, selected, roles, sketch, worker=worker, arrow=arrow)["scheme"]
 
 
 def preview_sources(rec, materials=True):
@@ -92,7 +96,9 @@ def record_preview(rec, worker=None, *, materials=False):
                 if mol is not None:
                     png = base64.b64encode(structure._draw(mol, png=True)).decode("ascii")
                     return dict(plain=png, colour=None, reason="")
-            parsed = structure.parse(text, worker=worker)
+            reaction = rec.get("reaction")
+            arrow = reaction.get("arrow") if isinstance(reaction, dict) else None
+            parsed = structure.parse(text, worker=worker, arrow=arrow)
             if parsed["reaction"] and not parsed["errors"]:
                 return _record_scheme(rec, parsed, text, worker=worker)
         except structure.StructureError:
@@ -176,11 +182,11 @@ def material_scheme_change(reaction, target, before, after, external, name=None)
     return dict(smiles=updated, message="The scheme follows the change to %s on the %s side." % (target, role))
 
 
-def _updated_scheme(smiles, worker=None):
+def _updated_scheme(smiles, worker=None, arrow=None):
     from rdkit.Chem import rdChemReactions
     rxn = rdChemReactions.ReactionFromSmarts(smiles, useSmiles=True)
     text = rdChemReactions.ReactionToRxnBlock(rxn, separateAgents=True)
-    parsed = structure.parse(text, worker=worker)
+    parsed = structure.parse(text, worker=worker, arrow=arrow)
     actual = structure.reaction_sides((parsed["reaction"] or {}).get("smiles"))
     expected = structure.reaction_sides(smiles)
     if parsed["errors"] or not actual or any([k for _, k in actual[r]] != [k for _, k in expected[r]] for r in structure.ROLES):
@@ -207,11 +213,51 @@ def _link_materials(draft, species, rows, prior, source):
     return linked
 
 
-def prepare(case, rid, rec, drafts, by, old=None, library=None, worker=None):
+def _entered_reaction(text, worker=None):
+    parsed = structure.parse(text, worker=worker, species_only=True)
+    if parsed["errors"]:
+        raise store.StoreError(parsed["errors"][0]["reason"])
+    if parsed["kind"] != "smi" or not parsed["reaction"]:
+        raise store.StoreError("Use reactants>agents>products for a reaction.")
+    return parsed["reaction"]["smiles"]
+
+
+def reaction_sources(rec, old=None):
+    """Structure sources for a CLI create or edit. Compare only authored reaction fields."""
+    reaction = rec.get("reaction")
+    if not isinstance(reaction, dict) or "smiles" not in reaction:
+        return []
+    previous = (old or {}).get("reaction")
+    if isinstance(previous, dict) and previous.get("drawing"):
+        if all(previous.get(k) == reaction.get(k) for k in ("smiles", "arrow")):
+            return []
+    elif reaction.get("drawing"):
+        return []
+    _entered_reaction(reaction["smiles"])
+    return [dict(text=reaction["smiles"], entered_smiles=True)]
+
+
+def _supplied_scheme(case, old, rec):
+    previous = (old.get("scheme_image") or case.scheme(old)) if old else None
+    if previous and not scheme_options(case, old):
+        return previous
+    current = rec.get("scheme_image") or case.scheme(rec)
+    if current and current != previous and not scheme_options(case, rec):
+        return current
+    return None
+
+
+def prepare(case, rid, rec, drafts, by, old=None, library=None, worker=None, notes=None):
     """Prepare bytes and metadata in memory; Case.write installs them at commit."""
     files = {}
     if not isinstance(drafts, list):
         raise store.StoreError("Expected a list of structure sources.")
+    if rec.get("id") != rid:
+        raise store.StoreError("The record's id (%s) does not match its file (%s)." % (rec.get("id"), rid))
+    if rec.get("materials") is not None and not isinstance(rec["materials"], list):
+        raise store.StoreError("'materials' must be a list.")
+    if rec.get("scheme_image") is not None and not isinstance(rec["scheme_image"], str):
+        raise store.StoreError("'scheme_image' must be a path.")
     folder = scheme_folder(case, rid)
     attachments = rec.get("attachments", [])
     if not isinstance(attachments, list) or not all(isinstance(a, dict) for a in attachments):
@@ -237,7 +283,16 @@ def prepare(case, rid, rec, drafts, by, old=None, library=None, worker=None):
             raise store.StoreError("Expected pasted structure text.")
         text = draft.get("text")
         ket = _sketch(draft)
-        parsed = structure.parse(text, draft.get("step", 0), draft.get("focus"), draft.get("roles"), bool(ket), worker=worker)
+        entered = draft.get("entered_smiles") is True
+        reaction = rec.get("reaction")
+        keep_arrow = (entered or draft.get("target")) and isinstance(reaction, dict) and "arrow" in reaction
+        arrow = reaction["arrow"] if keep_arrow else None
+        if keep_arrow:
+            structure.arrow_lines(arrow)
+        if entered:
+            text, parsed = _updated_scheme(_entered_reaction(text, worker), worker, arrow)
+        else:
+            parsed = structure.parse(text, draft.get("step", 0), draft.get("focus"), draft.get("roles"), bool(ket), worker=worker)
         if ket and (parsed["kind"] not in ("mol", "rxn") or parsed["errors"]):
             raise store.StoreError("A sketch needs a complete, readable MOL or RXN drawing.")
         if not parsed["molecules"]:
@@ -251,8 +306,18 @@ def prepare(case, rid, rec, drafts, by, old=None, library=None, worker=None):
                                     added=store._now().isoformat(), by=by, note=note))
             return rel
         origin = "ChemDraw " + ("edit" if draft.get("edited") else "import" if draft.get("filename") else "paste")
-        origin = ("Drawn in the app" if ket else origin) + ", " + datetime.date.today().isoformat()
-        rel = asset("." + parsed["kind"], text.encode("utf-8"), "sketch" if ket else "chemdraw", origin)
+        if entered:
+            origin = "Entered as reaction SMILES"
+        elif ket:
+            origin = "Drawn in the app"
+        origin += ", " + datetime.date.today().isoformat()
+        rel = asset("." + parsed["kind"], text.encode("utf-8"), "sketch" if ket or entered else "chemdraw", origin)
+        if entered:
+            keys = {m["inchikey"] for m in parsed["molecules"]}
+            for row in rows.values():
+                mol = structure.molecule(structure.material_smiles(rec, row))
+                if mol is not None and structure.Chem.MolToInchiKey(mol) in keys:
+                    row["drawing"] = rel
         if ket:
             rel = asset(".ket", ket.encode("utf8"), "sketch", origin)
         target = draft.get("target")
@@ -307,16 +372,25 @@ def prepare(case, rid, rec, drafts, by, old=None, library=None, worker=None):
             if not change.get("smiles"):
                 continue
             row.pop("scheme_mismatch", None)
-            text, parsed = _updated_scheme(change["smiles"], worker)
+            text, parsed = _updated_scheme(change["smiles"], worker, arrow)
             origin = "Drawn in the app, " + datetime.date.today().isoformat()
             rel = asset("-reaction.rxn", text.encode("utf8"), "sketch", origin)
         elif draft.get("materialOnly"):
             continue
         if parsed["reaction"]:
             rec["reaction"] = dict(smiles=parsed["reaction"]["smiles"], source=origin, drawing=rel)
+            if keep_arrow:
+                rec["reaction"]["arrow"] = arrow
 
+            if entered:
+                supplied = _supplied_scheme(case, old, rec)
+                if supplied:
+                    rec["scheme_image"] = supplied
+                    if notes is not None:
+                        notes.append(dict(level="note", msg="The supplied scheme was kept."))
+                    continue
             pending_scheme = (folder / Path(rec.get("scheme_image") or "").name) in files
-            if target or pending_scheme or not (rec.get("scheme_image") or case.scheme(rec)) or draft.get("replace") is True:
+            if entered or target or pending_scheme or not (rec.get("scheme_image") or case.scheme(rec)) or draft.get("replace") is True:
                 drawing = (_record_scheme(rec, parsed, text, worker=worker) if target else
                            _record_scheme(rec, parsed, text, draft.get("step", 0), draft.get("focus"), bool(ket), worker))
                 if not target:
@@ -324,6 +398,8 @@ def prepare(case, rid, rec, drafts, by, old=None, library=None, worker=None):
                         m.pop("scheme_mismatch", None)
                 if drawing["colour"]:
                     asset("-plain.png", base64.b64decode(drawing["plain"]), "scheme", "RDKit plain scheme")
+                if notes is not None:
+                    notes.extend(dict(level="warn", msg=warning) for warning in drawing.get("warnings", []))
                 rec["scheme_image"] = asset(".png", base64.b64decode(drawing["colour"] or drawing["plain"]),
                                             "scheme", "RDKit reaction scheme. " + drawing["reason"])
         elif draft.get("edited") and draft.get("replaces_reaction"):

@@ -94,6 +94,57 @@ const BENCH = {
     ["Heating", "Block or bath temperature; actual start and stop"], ["Sampling for NMR", "Aliquot or whole sample, workup, NMR solvent"], ["Deviations from plan", "Anything that differed"]],
 };
 
+NB.plannedRecord = function (st, idx, named, source) {
+  const screening = NB.isScreening(st.type);
+  const c = { R: 0, S: 0, P: 0, A: 0 };
+  const materials = named.map(r => {
+    const id = r.role + (++c[r.role]), k = compute(r, st.scale), m = { id, name: r.name.trim() };
+    if (r.check_name) m.check_name = true;
+    if (r.formula) m.formula = r.formula.trim();
+    if (r.mw) m.mw = r.mw;
+    for (const key of ["name_basis", "cas", "smiles", "inchikey", "pubchem_cid", "density_basis"]) if (r[key]) m[key] = r[key];
+    if (k.amount) m.amount = k.amount;
+    if (k.mmol !== null) m.mmol = k.mmol;
+    if (["R", "A"].includes(r.role) && r.equiv) m.equiv = r.equiv;
+    const notes = [];
+    if (r.role === "R" && r.density) notes.push(r.density + " g/mL");
+    if (r.role === "R" && r.assay > 0 && r.assay < 100 && !/%/.test(r.name)) notes.push(r.assay + " wt%");
+    if (r.role === "S" && r.conc) notes.push(r.conc.toFixed(3) + " M");
+    if (r.role === "P" && r.factor && r.factor !== 1 && !(r.note && r.note.trim())) notes.push(r.factor + " mol per mol of limiting reagent");
+    if (r.note && r.note.trim()) notes.push(r.note.trim());
+    if (notes.length) m.note = notes.join("; ");
+    if (r.density > 0) m.density = r.density;
+    if (r.assay > 0 && (r.role === "R" && r.assay < 100 || r.bottle && r.assay <= 100)) m.assay = r.assay;
+    if (r.bottle) m.bottle = r.bottle;
+    return m;
+  });
+  const products = materials.filter(m => m.id[0] === "P");
+  const rec = { title: st.title.trim(), type: st.type, status: "planned", planned: true,
+    researcher: idx.researcher || NB.state.user, started: NB.localDate() + " (planned)", question: st.question.trim() };
+  if (st.legacy.trim()) rec.legacy_id = st.legacy.trim();
+  if (screening) { rec.metric_kind = st.metric_kind; rec.metric = st.metric.trim(); }
+  rec.key_result = "planned";
+  if (st.smiles && source && !st.structures?.length) rec.smiles = st.smiles;
+  rec.materials = materials;
+  if (st.conditions.trim()) rec.conditions = st.conditions.trim();
+  const paras = st.procedure.split(/\n\s*\n/).map(s => s.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean);
+  if (paras.length) { rec.procedure = paras; rec.procedure_basis = st.basis.trim() || "Planned."; }
+  if (st.safety.trim()) rec.safety = st.safety.trim();
+  if (screening && st.runs.some(r => r.run.trim())) {
+    rec.runs = st.runs.filter(r => r.run.trim()).map(r => ({ run: r.run.trim(), variable: r.variable.trim(), result: "" }));
+    rec.results_basis = "Planned; no results yet. Suggested NMR folders: " + idx.nmr_hints.run + ".";
+  }
+  rec.bench = BENCH[screening ? "screening" : "synthesis"].map(([field, hint]) => ({ field, hint }));
+  rec.result_fields = screening
+    ? [{ field: "NMR samples", hint: "Folders " + idx.nmr_hints.run + "; 1H with the internal standard" }, { field: "Outcome", hint: "Best run and what it shows" }]
+    : [{ field: "Isolated mass and appearance", hint: "mass, appearance" },
+       { field: "Yield", hint: products[0] && products[0].mmol ? "mmol isolated / " + products[0].mmol.toFixed(3) + " mmol theoretical" + (products[0].amount ? " (" + products[0].amount.replace(" theoretical", "") + ")" : "") : "mmol isolated / mmol theoretical" },
+       { field: "NMR sample", hint: "Suggested folder: " + idx.nmr_hints.sample + "; 1H, 13C" }];
+  rec.flags = st.flags.filter(fl => fl.text.trim()).map((fl, i) => ({ id: "new." + (i + 1), tier: fl.tier, text: fl.text.trim() }));
+  if (st.refs && source) rec.sources = { refs: st.refs };
+  return rec;
+};
+
 NB.routes.push([/^#\/new(?:\/(EXP-\d+))?$/, async function (fromId) {
   const idx = NB.state.index || await NB.loadIndex();
   const nextN = NB.expNo(idx.next_id);
@@ -279,7 +330,7 @@ NB.routes.push([/^#\/new(?:\/(EXP-\d+))?$/, async function (fromId) {
   const flagBody = h("div", {});
   const drawFlags = () => NB.put(flagBody, ...st.flags.map((fl, i) => h("div", { class: "row", style: "margin-bottom:6px" },
     h("select", { "aria-label": "Tier", onchange: e => { fl.tier = e.target.value; } }, ["blocking", "needed", "nice"].map(t => h("option", { value: t, selected: fl.tier === t }, t))),
-    (() => { const el = h("input", { type: "text", style: "flex:1 1 300px", placeholder: "Describe what needs to be checked before this step", "aria-label": "Flag text" }); el.value = fl.text; el.addEventListener("input", () => { fl.text = el.value; }); return el; })(),
+    (() => { const el = h("input", { type: "text", style: "flex:1 1 300px", placeholder: "For example: before starting, confirm the bottle is the 4-bromo isomer", "aria-label": "Flag text" }); el.value = fl.text; el.addEventListener("input", () => { fl.text = el.value; }); return el; })(),
     h("button", { class: "x", onclick: () => { st.flags.splice(i, 1); drawFlags(); } }, "Remove"))),
     st.flags.length < 3 ? h("button", { class: "quiet", onclick: () => { st.flags.push({ tier: "blocking", text: "" }); drawFlags(); } }, "Add a flag") : null);
   drawFlags();
@@ -294,52 +345,8 @@ NB.routes.push([/^#\/new(?:\/(EXP-\d+))?$/, async function (fromId) {
     const named = st.rows.filter(r => r.name.trim() || (r.smiles && r.formula));
     if (!named.some(r => r.role === "R")) return NB.toast("Add at least one reagent with a name or structure.", true);
     if (!(st.scale > 0)) return NB.toast("Set the scale (mmol of the limiting reagent).", true);
-    const c = { R: 0, S: 0, P: 0, A: 0 };
-    const materials = named.map(r => {
-      const id = r.role + (++c[r.role]), k = compute(r, st.scale), m = { id, name: r.name.trim() };
-      if (r.check_name) m.check_name = true;
-      if (r.formula) m.formula = r.formula.trim();
-      if (r.mw) m.mw = r.mw;
-      for (const key of ["name_basis", "cas", "smiles", "inchikey", "pubchem_cid", "density_basis"]) if (r[key]) m[key] = r[key];
-      if (k.amount) m.amount = k.amount;
-      if (k.mmol !== null) m.mmol = k.mmol;
-      if (["R", "A"].includes(r.role) && r.equiv) m.equiv = r.equiv;
-      const notes = [];
-      if (r.role === "R" && r.density) notes.push(r.density + " g/mL");
-      if (r.role === "R" && r.assay > 0 && r.assay < 100 && !/%/.test(r.name)) notes.push(r.assay + " wt%");
-      if (r.role === "S" && r.conc) notes.push(r.conc.toFixed(3) + " M");
-      if (r.role === "P" && r.factor && r.factor !== 1 && !(r.note && r.note.trim())) notes.push(r.factor + " mol per mol of limiting reagent");
-      if (r.note && r.note.trim()) notes.push(r.note.trim());
-      if (notes.length) m.note = notes.join("; ");
-      if (r.density > 0) m.density = r.density;
-      if (r.assay > 0 && (r.role === "R" && r.assay < 100 || r.bottle && r.assay <= 100)) m.assay = r.assay;
-      if (r.bottle) m.bottle = r.bottle;
-      return m;
-    });
-    const products = materials.filter(m => m.id[0] === "P");
-    const rec = { title: st.title.trim(), type: st.type, status: "planned", planned: true,
-      researcher: idx.researcher || NB.state.user, started: NB.localDate() + " (planned)", question: st.question.trim() };
-    if (st.legacy.trim()) rec.legacy_id = st.legacy.trim();
-    if (screening) { rec.metric_kind = st.metric_kind; rec.metric = st.metric.trim(); }
-    rec.key_result = "planned";
-    if (st.smiles && source && !st.structures?.length) rec.smiles = st.smiles;
-    rec.materials = materials;
-    if (st.conditions.trim()) rec.conditions = st.conditions.trim();
-    const paras = st.procedure.split(/\n\s*\n/).map(s => s.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean);
-    if (paras.length) { rec.procedure = paras; rec.procedure_basis = st.basis.trim() || "Planned."; }
-    if (st.safety.trim()) rec.safety = st.safety.trim();
-    if (screening && st.runs.some(r => r.run.trim())) {
-      rec.runs = st.runs.filter(r => r.run.trim()).map(r => ({ run: r.run.trim(), variable: r.variable.trim(), result: "" }));
-      rec.results_basis = "Planned; no results yet. Suggested NMR folders: " + idx.nmr_hints.run + ".";
-    }
-    rec.bench = BENCH[screening ? "screening" : "synthesis"].map(([field, hint]) => ({ field, hint }));
-    rec.result_fields = screening
-      ? [{ field: "NMR samples", hint: "Folders " + idx.nmr_hints.run + "; 1H with the internal standard" }, { field: "Outcome", hint: "Best run and what it shows" }]
-      : [{ field: "Isolated mass and appearance", hint: "mass, appearance" },
-         { field: "Yield", hint: products[0] && products[0].mmol ? "mmol isolated / " + products[0].mmol.toFixed(3) + " mmol theoretical" + (products[0].amount ? " (" + products[0].amount.replace(" theoretical", "") + ")" : "") : "mmol isolated / mmol theoretical" },
-         { field: "NMR sample", hint: "Suggested folder: " + idx.nmr_hints.sample + "; 1H, 13C" }];
-    rec.flags = st.flags.filter(fl => fl.text.trim()).map((fl, i) => ({ id: "new." + (i + 1), tier: fl.tier, text: fl.text.trim() }));
-    if (st.refs && source) rec.sources = { refs: st.refs };
+    const rec = NB.plannedRecord(st, idx, named, source);
+    const materials = rec.materials;
     const saveButton = ev.currentTarget;
     saveButton.disabled = true;
     try {

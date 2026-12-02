@@ -33,6 +33,8 @@ If the app or this folder has moved, correct the line above.
 | `attach "<case>" EXP-### <path> --kind <kind> --by "<name>"` | Register a file or an instrument folder |
 | `validate "<case>"` | Check the records and attachments |
 | `build "<case>"` | Rebuild the index and the Word notebook |
+| `draft "<case>" --file <intake> [--out <record>] [--scheme <png>] [--json]` | Calculate charges, check structures and preview a planned record and scheme outside the notebook. |
+| `cite "<DOI>" [--case "<case>"] [--json] [--refresh]` | Get a Crossref citation to check against the paper and, with a case, its reference number |
 
 `nbapp/SCHEMA.md` lists every field and who may write it. `nbapp/MANUAL.md` has a section on working with an agent.
 
@@ -63,6 +65,22 @@ Never list folders recursively from this folder or from any `NMR/` folder. List 
 - **A refused save states its reason.** Fix the record. Do not go around the check.
 - **After a save,** run `validate`, then `build`. Never edit the index or the Word notebook by hand.
 - **Each fact appears once.** Do not describe your own steps in the record. The change log holds that.
+
+## Entering a new experiment from the chat
+
+When the researcher describes a new experiment, enter it for them. Do not ask them to draw the scheme, look up a structure or format a reference.
+
+1. **Ask only for what cannot be looked up:** the scale and the limiting reagent, when the message leaves them out. Everything else goes into the draft as given, or as a flag.
+2. **Write an intake file** outside the notebook folders (`nbapp/MANUAL.md` shows the format). Give each reactant and product a SMILES. Reagents, catalysts and solvents go on the arrow as text and need only a name.
+3. **Fetch each reference with `cite "<DOI>"`.** Never write a citation from memory. With no DOI, find the paper first, then run `cite` on its DOI and check that the title it prints is the paper the researcher meant.
+4. **Run `draft`** with `--out` and `--scheme`. Correct the intake until no name check reads `DIFFERS` and no error is left.
+5. **Show the researcher the review unchanged.** Paste what `draft` printed, with each material's structure source, name check and generated name, and show the scheme image. Do not rename a material, add an amount, or restyle a formula or citation: what the researcher approves must be what `new` saves. If something is missing from the review, put it in the intake and run `draft` again.
+   After the review, add in your own words only: which name checks read `not checked`, whether look-up was on and which materials it sent to PubChem, and what you assumed.
+6. **Save only on the researcher's word:** `new`, then `validate`, then `build`.
+
+- A procedure taken from a paper states it: `procedure_basis: literature (ref n), rescaled from x mmol`. A literature yield is never a result of this experiment.
+- A density from a look-up goes into the intake only after the researcher has seen its source.
+- For a compound that is not published, put `lookup: false` on its row, and do not search the web for it unless the researcher has said you may.
 
 ## Results
 

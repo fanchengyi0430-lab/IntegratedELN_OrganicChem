@@ -461,7 +461,12 @@ class CaseLayout:
         data = acquisition / "pdata" / "1" / "1r"
         return acquisition, data.stat().st_mtime if data.is_file() else 0
 
-    def spectrum_pdf(self, rid, folder, sample, acq, nucleus):
+    def spectrum_pdf(self, rid, folder, sample, acq, nucleus, named=None):
+        if named:
+            name = attachments.check_name(named)
+            rel = "%s/%s/pdata/1/%s" % (folder, acq, name)
+            if name.lower().endswith(".pdf") and self.attachment_path(rid, rel).is_file():
+                return rel
         names = [Path(folder).name]
         if self.per_experiment:
             names.extend([sample, rid + "-" + sample])
@@ -621,25 +626,57 @@ class Case:
     # ------------------------------------------------------------ derived views
     def acquisitions(self, rec):
         """NMR samples and spectrum links for this record."""
+        rid = rec["id"]
+        samples = {self.layout.sample_folder(rid, s["sample"]): s for s in rec.get("nmr") or []}
+        processed = {}
+        for item in rec.get("attachments") or []:
+            if not isinstance(item, dict):
+                continue
+            kind, path = item.get("kind"), item.get("path")
+            if (kind == "nmr-raw" and isinstance(item.get("sample"), str) and item["sample"]
+                    and isinstance(item.get("spectra"), str) and item["spectra"]):
+                folder = self.layout.relative(self.layout.attachment_path(rid, path))
+                existing = samples.get(folder, {})
+                samples[folder] = {**existing, **item, "sample": existing.get("sample", item["sample"]),
+                                   "spectra": existing.get("spectra", "") + " " + item["spectra"]}
+            elif (kind == "nmr-processed" and isinstance(item.get("source_folder"), str)
+                  and isinstance(path, str) and path.lower().endswith(".pdf")
+                  and self.layout.attachment_path(rid, path).is_file()):
+                processed[item["source_folder"], str(item.get("acq"))] = item
         out = []
-        for s in rec.get("nmr") or []:
-            rid = rec["id"]
-            folder = self.layout.sample_folder(rid, s["sample"])
-            spectra = []
+        for folder, s in samples.items():
+            spectra = {}
+            pdfs = s.get("pdfs") or {}
+            if not isinstance(pdfs, dict):
+                raise StoreError("Spectrum PDF names must be keyed by acquisition number.")
             for nuc, mhz, acq in re.findall(r"(\w+) (\d+) \(acq (\d+)\)", s.get("spectra", "")):
-                pdf = self.layout.spectrum_pdf(rid, folder, s["sample"], acq, nuc)
-                spectra.append({"nucleus": nuc, "mhz": int(mhz), "acq": acq, "pdf": pdf})
-            out.append({"sample": s["sample"], "folder": folder, "date": s.get("date", ""), "spectra": spectra,
+                artifact = processed.get((folder, acq), {})
+                pdf = artifact.get("path") or self.layout.spectrum_pdf(
+                    rid, folder, s["sample"], acq, nuc, pdfs.get(acq))
+                spec = {"nucleus": nuc, "mhz": int(mhz), "acq": acq, "pdf": pdf}
+                settings = artifact.get("processing", {})
+                if isinstance(settings, dict) and settings.get("source") == "fid":
+                    spec["processing"] = {key: settings[key] for key in ("source", "lb_hz", "points", "phase_mode", "ph0", "ph1")
+                                          if settings.get(key) is not None}
+                    spec["processing"].setdefault("phase_mode", "topspin")
+                spectra[acq] = spec
+            out.append({"sample": s["sample"], "run": s.get("run"), "folder": folder, "date": s.get("date", ""),
+                        "spectra": list(spectra.values()),
                         "exists": (self.layout.root / folder).is_dir(),
                         "mnova": self.layout.mnova(rid, folder, s.get("mnova")), "mnova_status": s.get("mnova_status", "")})
         return out
 
-    def unlinked_nmr(self, rec):
+    def unlinked_nmr(self, rec, acquisitions=None):
         """Read instrument metadata only for samples absent from the record."""
         from . import nmr
-        have = {s.get("sample") for s in rec.get("nmr") or [] if isinstance(s, dict)}
+        if acquisitions is None:
+            acquisitions = self.acquisitions(rec)
+        linked = {Path(s["folder"]) for s in acquisitions}
         out = []
-        for sample, folder in self.layout.unlinked_samples(rec["id"], have):
+        legacy_names = {s["sample"] for s in rec.get("nmr") or []}
+        for sample, folder in self.layout.unlinked_samples(rec["id"], legacy_names):
+            if Path(folder) in linked:
+                continue
             spectra, date = [], ""
             for acq in sorted((p.name for p in (self.layout.root / folder).iterdir() if p.name.isdigit()), key=int):
                 info = nmr.acquisition_info(self.layout.acquisition(folder, acq))
@@ -650,10 +687,16 @@ class Case:
                 out.append({"sample": sample, "spectra": ", ".join(spectra), "date": date})
         return out
 
-    def run_sample(self, rec, run):
+    def run_sample(self, rec, run, acquisitions=None):
+        if acquisitions is None:
+            acquisitions = self.acquisitions(rec)
+        for a in acquisitions:
+            if a.get("run") is not None and str(a["run"]) == str(run):
+                return a
         prefix = "%s-" % run
-        for a in self.acquisitions(rec):
-            if a["sample"].startswith(prefix):
+        legacy = {s["sample"] for s in rec.get("nmr") or [] if s["sample"].startswith(prefix)}
+        for a in acquisitions:
+            if a.get("run") is None and a["sample"] in legacy:
                 return a
         return None
 
@@ -786,6 +829,11 @@ class Case:
         reaction = rec.get("reaction")
         sides = None
         if reaction is not None:
+            if isinstance(reaction, dict) and "arrow" in reaction:
+                try:
+                    structure.arrow_lines(reaction["arrow"])
+                except structure.StructureError as exc:
+                    add("error", str(exc))
             if not isinstance(reaction, dict) or not all(isinstance(reaction.get(k), str) and reaction[k].strip()
                                                          for k in ("smiles", "drawing", "source")):
                 add("error", "A reaction needs SMILES, a source and a drawing path.")
@@ -995,6 +1043,12 @@ class Case:
                 raise _record_conflict(rid)
             old = yamlio.load(old_text) if exists else {}
             from . import structure_files
+            if via == "cli" and action == "edit" and structures is None and isinstance(old, dict) and isinstance(rec, dict):
+                structures = structure_files.reaction_sources(rec, old)
+                before, after = old.get("reaction"), rec.get("reaction")
+                if (not structures and isinstance(after, dict) and "smiles" in after and not after.get("drawing")
+                        and isinstance(before, dict) and before.get("drawing")):
+                    rec = dict(rec, reaction={**before, **after, "drawing": before["drawing"]})
             rec = dict(rec) if structures and isinstance(rec, dict) else rec
             # Raw record edits (including CLI and YAML) can change a name while retaining its old attribution.
             if isinstance(old, dict) and isinstance(rec, dict) and isinstance(rec.get("materials"), list):
@@ -1014,10 +1068,12 @@ class Case:
                         m["name_basis"] = {"kind": "entered"}
                         m.pop("check_name", None)
             library = []
-            files = structure_files.prepare(self, rid, rec, structures, by, old, library, worker) if structures else {}
+            source_notes = []
+            files = structure_files.prepare(self, rid, rec, structures, by, old, library, worker, source_notes) if structures else {}
             if files and not exists:
                 rec = {**{k: rec[k] for k in KEY_ORDER if k in rec}, **rec}
             notes = self.validate(rec, rid, pending={self.layout.relative(p) for p in files})
+            notes.extend(source_notes)
             errors = [v["msg"] for v in notes if v["level"] == "error"]
             if errors:
                 raise StoreError("Not saved. " + " ".join(errors))
@@ -1043,6 +1099,8 @@ class Case:
                 notes.append({"level": "warn", "msg": warning})
                 summary = "%s. %s" % (summary, warning) if summary else warning
             result = {"changed": True, "hash": old_hash, "fields": fields, "notes": notes}
+            if files and rec.get("scheme_image") and self.layout.root / rec["scheme_image"] in files:
+                result["scheme_image"] = rec["scheme_image"]
             if include_changes:
                 result["changes"] = record_changes(old, rec)
             if dry_run:
@@ -1096,6 +1154,13 @@ class Case:
             return self._create(rid, rec, by, via, structures, worker)
 
     def _create(self, rid, rec, by, via, structures=None, worker=None):
+        ordered = self.creation_record(rid, rec)
+        res = self.write(rid, ordered, by=by, summary="new experiment", action="create", via=via, structures=structures, worker=worker)
+        res["id"] = rid
+        return res
+
+    def creation_record(self, rid, rec):
+        """Apply the assigned ID, schema version and planner placeholders in memory."""
         rec = _fill(dict(rec), rid)
         rec["id"] = rid
         rec["schema_version"] = SCHEMA_VERSION
@@ -1114,9 +1179,7 @@ class Case:
             ordered["materials"] = [
                 {**{k: row[k] for k in MATERIAL_KEY_ORDER if k in row}, **row} if isinstance(row, dict) else row
                 for row in ordered["materials"]]
-        res = self.write(rid, ordered, by=by, summary="new experiment", action="create", via=via, structures=structures, worker=worker)
-        res["id"] = rid
-        return res
+        return ordered
 
     # ------------------------------------------------------------ attachments
     def attach(self, rid, source, kind, sample=None, run=None, by="", note="", expect_hash=None, *, via="app", upload_name=None):

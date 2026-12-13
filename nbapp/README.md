@@ -24,7 +24,7 @@ Select the notebook title in the top bar to switch notebooks. Open **Menu** to b
 | Page | Use |
 |---|---|
 | Today | Planned experiments, blocking flags and recent changes. Enabling Schedule and supplies also shows due tasks, low supplies and waste reminders. |
-| Experiments | Browse by number, reaction, synthetic sequence, creation time or modification time. Filter by type, planned status or text, preview schemes, arrange selected experiments and undo changes. |
+| Experiments | Browse by number, reaction, synthetic sequence, creation time or modification time. Filter by type, planned status or text, preview schemes, arrange selected experiments and undo changes. In Sequence view, **Schemes** also draws a scheme for each sequence of two to twelve drawable steps, from the SMILES in its records. Where a stage has several experiments, one is chosen by number, not by the batch used: the lowest-numbered that leads to the next step, preferring one that makes its limiting reagent, otherwise the lowest-numbered of the stage. Experiments not drawn are named under the figure. The figure is shown on screen only: it is not printed and not in the Word notebook. |
 | Experiment page | Scheme, materials, procedure, runs, NMR and attachments, sequence and parent links, and a blocking count linked to Edit. Open Review for the reference experiment, review response, checks and sources. |
 | Edit | Form and "Record file" views of one draft; closing a flag moves it to `history` |
 | Bench card | Planned charges, steps and actual values. Choose sections, charge columns, inventory locations, hazard prompts and a clip band for printing. Waste logging is available when Schedule and supplies is on. |
@@ -33,7 +33,7 @@ Select the notebook title in the top bar to switch notebooks. Open **Menu** to b
 | Structures | Local exact, substructure, similarity and transformation searches, with CAS-matched cached inventory structures. |
 | Screening results | Screening runs, primary metrics and their details, and CSV. Yield bars distinguish measurements, slide results and target or literature values. |
 | NMR yields | Integrates product and standard regions in TopSpin's spectrum or a raw Bruker 1D FID processed with numpy. Each saved value identifies its source. |
-| SI drafts | Reviewed characterization, unassigned peak lists and missing items |
+| SI drafts | Reviewed characterization, unassigned peak lists and missing items. Working notes compare reviewed ¹H and ¹³C signal counts with distinct environments in the product as drawn and never block review. |
 | Inventory | Search .xlsx exports by name, abbreviation, CAS or structure. Exact structure searches also use CAS identities known to the notebook. |
 | Change log | Record saves from the browser and CLI, with their author and origin |
 
@@ -54,7 +54,7 @@ Only the `cite` command contacts Crossref. When someone runs it, the only notebo
 - **NMR yields.** Changing a region or amount after integrating blocks saving until you integrate again. Each calculation's settings are written once under the run table as `[m1]`, `[m2]`…, and each run's basis names its tag.
 - **Results as written.** `<4%`, `~44%`, `0%`, `nd` and `nr` stay distinct on screen and in exports. A new numeric run result needs a basis. Target and literature values have outlined bars, slide values have hatched bars and other numeric results have solid bars. An upper bound adds an end mark. A range keeps its printed limits and the bar ends at the lower limit.
 - **Screening metrics.** Format v1 screens require `metric_kind` and `metric`. Missing values on v0 screens give a warning. Changing the kind after a run has a result returns a warning and adds a note to the change log. Screening metrics appear in results, CSV and the built-in Word export.
-- **Automatic checks.** A yield above 100% and a calculated solution charge missing its assay give warnings. With both formula and CAS columns in the export, hits with the same formula and different CAS numbers get an isomer prompt.
+- **Automatic checks.** A yield above 100% and a calculated solution charge missing its assay give warnings. With both formula and CAS columns in the export, hits with the same formula and different CAS numbers get an isomer prompt. The atom-balance note compares element counts and formal charge between the two sides as drawn. Each written species counts once, and drawn agents count with the reactants when they bring the element counts closer. With seven or more drawn agents, the check tries all agents together or none. It ignores isotope labels and skips schemes containing `*`, an R group or a `|...|` extension block. An omitted by-product is the usual reason for a difference. The note never blocks saving.
 - **Attachments.** Each attachment stores a case-relative path, timestamp, author, size and SHA-256. The app checks for missing files or changes in size and verifies checksums up to 20 MB. Use `validate --deep` to verify larger attachments too.
 
 ## What the app ships
@@ -173,3 +173,28 @@ Distribute the whole `nbapp/runtime/` directory. The builder retains each wheel'
 - Bench-card contents and order are stored per notebook in this browser. Automatic location hints show up to two bottles on the card and three on a planned record. Hidden hazard prompts are tracked by experiment and prompt ID. Blocking flags and the record's safety line always print. Procedure tick marks also stay in this browser.
 - Computational entries are edited in the "Record file" view.
 - Each project folder serves one researcher on one computer.
+
+## Built on and related work
+
+Each citation below is printed by `cite` from Crossref and copied unchanged. The licences of what ships with the app are in the [third-party notices](THIRD_PARTY_NOTICES.md).
+
+Used by the app:
+
+- **codex-organic-chem** supplies the reaction balance, the count of distinct NMR environments and the sequence scheme. LaoZhong-Mihari. Codex Organic Chemistry Assistant. https://github.com/LaoZhong-Mihari/codex-organic-chem, commit `f86ab89010149d4036605a1a30f19b61b22fc6d1`.
+- **Ketcher** is the in-page structure editor. Karulin, B.; Kozhevnikov, M. J Cheminform 2011, 3, P3. DOI: 10.1186/1758-2946-3-s1-p3.
+- **Indigo** is the chemistry engine inside Ketcher. Pavlov, D.; Rybalkin, M.; Karulin, B.; Kozhevnikov, M.; Savelyev, A.; Churinov, A. J Cheminform 2011, 3, P4. DOI: 10.1186/1758-2946-3-s1-p4.
+- **RDKit** reads structure files and draws schemes. https://www.rdkit.org
+- **NumPy** processes raw FIDs. Harris, C. R.; Millman, K. J.; van der Walt, S. J.; Gommers, R.; Virtanen, P.; Cournapeau, D.; Wieser, E.; Taylor, J.; Berg, S.; Smith, N. J.; Kern, R.; Picus, M.; Hoyer, S.; van Kerkwijk, M. H.; Brett, M.; Haldane, A.; del Río, J. F.; Wiebe, M.; Peterson, P.; Gérard-Marchant, P.; Sheppard, K.; Reddy, T.; Weckesser, W.; Abbasi, H.; Gohlke, C.; Oliphant, T. E. Nature 2020, 585, 357–362. DOI: 10.1038/s41586-020-2649-2.
+- **openclatura** proposes systematic names from structures. https://pypi.org/project/openclatura/
+- **PubChem** answers the optional look-up. Kim, S.; Chen, J.; Cheng, T.; Gindulyte, A.; He, J.; He, S.; Li, Q.; Shoemaker, B. A.; Thiessen, P. A.; Yu, B.; Zaslavsky, L.; Zhang, J.; Bolton, E. E. Nucleic Acids Research 2025, 53, D1516–D1525. DOI: 10.1093/nar/gkae1059.
+- **Crossref** answers the `cite` command. Hendricks, G.; Tkaczyk, D.; Lin, J.; Feeney, P. Quantitative Science Studies 2020, 1, 414–427. DOI: 10.1162/qss_a_00022.
+
+Related work, not part of the app:
+
+- **Chemotion ELN**, an electronic lab notebook for chemists. Tremouilhac, P.; Nguyen, A.; Huang, Y.-C.; Kotov, S.; Lütjohann, D. S.; Hübsch, F.; Jung, N.; Bräse, S. J Cheminform 2017, 9, 54. DOI: 10.1186/s13321-017-0240-0.
+- **ChemSpectra**, a web-based spectra editor. Huang, Y.-C.; Tremouilhac, P.; Nguyen, A.; Jung, N.; Bräse, S. J Cheminform 2021, 13, 8. DOI: 10.1186/s13321-020-00481-0.
+- **NMRium**, an online NMR spectrum viewer. Patiny, L.; Musallam, H.; Bolaños, A.; Zasso, M.; Wist, J.; Karayilan, M.; Ziegler, E.; Liermann, J. C.; Schlörer, N. E. Beilstein J. Org. Chem. 2024, 20, 25–31. DOI: 10.3762/bjoc.20.4.
+- **nmrglue**, a Python package for NMR data. Helmus, J. J.; Jaroniec, C. P. J Biomol NMR 2013, 55, 355–367. DOI: 10.1007/s10858-013-9718-x.
+- **OPSIN**, chemical name to structure. Lowe, D. M.; Corbett, P. T.; Murray-Rust, P.; Glen, R. C. J. Chem. Inf. Model. 2011, 51, 739–753. DOI: 10.1021/ci100384d.
+- **Orthonym**, verified IUPAC names (preprint). Rajan, K.; Zielesny, A.; Steinbeck, C. Orthonym: verified IUPAC names for chemical structures in the wild. American Chemical Society (ACS). 2026. DOI: 10.26434/chemrxiv.15009769/v1.
+- **The Open Reaction Database**, a schema and repository for reaction data. Kearnes, S. M.; Maser, M. R.; Wleklinski, M.; Kast, A.; Doyle, A. G.; Dreher, S. D.; Hawkins, J. M.; Jensen, K. F.; Coley, C. W. J. Am. Chem. Soc. 2021, 143, 18820–18826. DOI: 10.1021/jacs.1c09820.

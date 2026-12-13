@@ -1,0 +1,27 @@
+Source of the files in this folder
+==================================
+
+Project:  Codex Organic Chemistry Assistant (codex-organic-chem 1.2.0)
+URL:      https://github.com/LaoZhong-Mihari/codex-organic-chem
+Commit:   f86ab89010149d4036605a1a30f19b61b22fc6d1 (committed 2026-12-10)
+Licence:  MIT, see LICENSE in this folder (copied from the repository root)
+Copied:   2026-12-11, from src/codex_organic_chem/
+
+The files below are byte-for-byte copies. Do not edit them. Changes belong in
+the notebook's own adapters (nbapp/reaction_check.py and the sequence-figure adapter), so a later upstream version can be compared file by file.
+
+SHA-256                                                           File
+032e0036e342f8c75a5f44e5b09b9247d4712f6ffc8cfcd2dbee7cda5fb5b87a  models.py
+82a9320e3d04ae1875decaea09dfc8855c8202198170cabacb51af9400422751  utils.py
+2854588f183a9f31a08dc7f6693ab82867fc7b5f46e5b12ebb0cf453cd9831fb  rdkit_tools.py
+37c7fca56d6b544efc41fa84190fd2f81c514c9e3022e7ae49aa505784ba86a5  reaction.py
+c6ad91ee236d0e67076016f12509035903a702292b21832a507ddbffb7ac76b0  structure_compare.py
+faddb520994918fa47ace6fb09e75410f6701c13a1f3951e4249744bf7a238e6  figure_audit.py
+27c1f45fc77ad396fb2e699827e85901026a3192b1f04f1e48cedc7aadd7a5df  figure_style.py
+1d953f254fe8ea3716ccea2e9356618c5c7a0252b2e39a6404d5e6e509c070a9  route_figure.py
+1f7be1673411d45300c43a5625c65e23746ccfba3bac029fbe2a8035c29ffdfa  LICENSE
+
+Not from upstream: __init__.py (the notebook's own, imports nothing) and this file.
+
+Not copied: upstream's __init__.py, the rest of the package, and everything
+outside src/, including the GPLv3 ChemDoodle files under integrations/chemdoodle/.

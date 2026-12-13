@@ -639,6 +639,10 @@ main { min-width: 0; }
   .arrange-dialog { display: grid; gap: .75rem; padding: 1rem; max-height: 65vh; overflow: auto; }
   .toolbar[hidden] { display: none; }
 }
+.sequence-figure { display: block; max-width: 100%; height: auto; background: white; }
+@media print {
+  .sequence-figure { display: none; }
+}
 @page { margin: 10mm; }
 @media print {
   /* Keep browser printing and the card on the original notebook typography and palette. */

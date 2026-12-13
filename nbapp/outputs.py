@@ -7,7 +7,7 @@ import csv
 import io
 import re
 
-from . import chem, nmr, si_format
+from . import chem, nmr, reaction_check, si_format, structure
 from .store import METRIC_KINDS, expno, is_screening, measured_processing, run_result
 
 # 1H positions of common contaminants in CDCl3 (ppm), used only to set peaks aside for review.
@@ -250,6 +250,29 @@ def _spectrum_line(acq_dir):
 NUCLEUS_ELEMENT = {"1H": "H", "13C": "C", "19F": "F", "31P": "P", "11B": "B"}
 
 
+def _count_note(nucleus, reported, env):
+    label, element = ("¹H", "hydrogen") if nucleus == "1H" else ("¹³C", "carbon")
+    distinct = env[element]
+    if distinct is None:
+        return None
+    signals = "signal" if reported == 1 else "signals"
+    environments = "environment" if distinct == 1 else "environments"
+    note = (f"{label}: {reported} {signals} reported; the structure as drawn has "
+            f"{distinct} distinct {element} {environments}.")
+    if reported > distinct:
+        note += (" More signals than environments: the count assumes free rotation and the tautomer drawn; "
+                 "otherwise check for an impurity or a line listed twice.")
+    elif reported < distinct:
+        note += " Fewer signals than environments: signals may overlap or average by exchange."
+        if nucleus == "1H" and env["exchangeable"]:
+            note += " OH, NH or SH protons may not be seen."
+        if nucleus == "1H" and env["diastereotopic"]:
+            note += " Diastereotopic protons may not resolve."
+    if nucleus == "13C" and env["coupling"]:
+        note += " A carbon split by coupling to " + " or ".join(env["coupling"]) + " counts as one signal."
+    return note
+
+
 def si_draft(case, rec):
     """Draft SI block for the isolated product of a synthesis record.
 
@@ -294,6 +317,16 @@ def si_draft(case, rec):
         if isinstance(basis, dict) and (basis.get("kind") == "generated" or basis.get("generated")) and row.get("name"):
             names_to_check.append(dict(id=row["id"], name=row["name"], basis=basis.get("generated") or basis))
     notes.extend(convention)
+    smiles = structure.material_smiles(rec, products[0]) if products else None
+    if smiles:
+        counts = [count for line in reviewed if (count := si_format.signal_count(line)) and count[0] in ("1H", "13C")]
+        if counts:
+            env = reaction_check.environments(smiles)
+            if env is not None:
+                for nucleus, reported in dict.fromkeys(counts):
+                    note = _count_note(nucleus, reported, env)
+                    if note is not None:
+                        notes.append(note)
     return {"id": rec["id"], "compound": name, "formula": formula, "preparation": prep, "basis": rec.get("procedure_basis", ""),
             "result": result, "proton_possible": atoms is None or "H" in atoms, "lines": lines, "excluded": excluded, "reviewed": reviewed,
             "reviewed_basis": rec.get("characterization_basis", ""), "notes": notes, "missing": missing,

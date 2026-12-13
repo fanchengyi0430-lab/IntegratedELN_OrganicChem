@@ -24,12 +24,14 @@ ASSET = APP + "-Windows-x64.zip"
 # select tracked files, so a local inventory, notebook or scratch module stays local.
 TRACKED_GROUPS = (
     "nbapp/*.py", "nbapp/*.md", "nbapp/static/*", "nbapp/vendor/yaml/*.py",
+    "nbapp/vendor/codex_organic_chem/*.py",
     "nbapp/data/demo/*.yaml", "nbapp/data/demo/edits/*.yaml",
 )
 APP_FILES = (
     "Start Notebook.bat", "README.md", "LICENSE",
     "docs/demo-experiment.png", "docs/demo-experiments.png",
     "nbapp/config.example.yaml", "nbapp/vendor/yaml/LICENSE",
+    "nbapp/vendor/codex_organic_chem/LICENSE", "nbapp/vendor/codex_organic_chem/SOURCE",
     "nbapp/data/AGENTS.template.md", "nbapp/data/aliases.yaml", "nbapp/data/blank.cdxml",
     "nbapp/data/formula.json", "nbapp/data/hazards.yaml", "nbapp/data/solvents.yaml",
     "nbapp/data/demo/condensation.png", "nbapp/data/demo/inventory/Teaching inventory.xlsx",
@@ -58,7 +60,7 @@ SMOKE_TEST = """\
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path.cwd()))
-from nbapp import inventory, runtime_info, structure
+from nbapp import inventory, reaction_check, runtime_info, structure
 assert runtime_info.about()["packaged"], "Expected the embedded Python"
 assert runtime_info.sketcher_info()["installed"], "Incomplete local Ketcher editor"
 parsed = structure.parse("CCO")
@@ -66,7 +68,16 @@ assert parsed["molecules"][0]["inchikey"] == "LFQSCWFLJHTTHZ-UHFFFAOYSA-N", pars
 folder = str(Path("nbapp/data/demo/inventory").resolve())
 bottles = inventory.load(folder)
 assert bottles and inventory.search(folder, bottles[0]["name"])["items"], "Missing teaching inventory"
-print("Verified portable structure parsing, sketcher assets and inventory search.")
+aspirin = reaction_check.balance("O=C(O)c1ccccc1O.CC(=O)OC(C)=O>>CC(=O)Oc1ccccc1C(=O)O")
+assert aspirin and aspirin["left_excess"] == "C2H4O2", "Missing reaction balance: %r" % (aspirin,)
+xylene = reaction_check.environments("Cc1ccc(C)cc1")
+assert xylene and (xylene["carbon"], xylene["hydrogen"]) == (3, 2), "Missing environment count: %r" % (xylene,)
+from nbapp.vendor.codex_organic_chem import route_figure
+scheme = route_figure.render_route_figure({"rows": [{"items": [
+    {"smiles": "CCO", "label": "ethanol"}, {"type": "arrow", "label": "oxidation"},
+    {"smiles": "CC=O", "label": "acetaldehyde"}]}]})
+assert scheme["status"] == "ok" and scheme["svg"].startswith("<svg"), "Missing sequence scheme: " + scheme["status"]
+print("Verified portable structure parsing, sketcher assets, inventory search and the reaction checks.")
 """
 
 

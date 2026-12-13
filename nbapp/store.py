@@ -825,7 +825,7 @@ class Case:
             warning = outputs.high_yield_warning(res.get("text"), "Isolated result", isolated=True)
             if warning:
                 add("warn", warning)
-        from . import structure, structure_search
+        from . import reaction_check, structure, structure_search
         reaction = rec.get("reaction")
         sides = None
         if reaction is not None:
@@ -848,6 +848,10 @@ class Case:
                     sides = structure.reaction_sides(reaction["smiles"])
                     if sides is None:
                         add("warn", "Reaction SMILES could not be parsed.")
+                    else:
+                        balance = reaction_check.balance(reaction["smiles"])
+                        if balance and balance["text"]:
+                            add("note", balance["text"])
         materials = rec.get("materials")
         if materials is not None and not isinstance(materials, list):
             add("error", "'materials' must be a list.")

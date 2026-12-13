@@ -248,11 +248,16 @@
             pick(r.id), NB.vial(r, href(r.id)), h("a", { href: href(r.id) }, NB.formula(r.title)),
             thumbnail(r, options.schemes !== false), q.automatic ? null : stepControls(q, i, r.id))))) : null;
       });
+      const figure = options.schemes !== false && q.figure ? h("img", {
+        class: "sequence-figure", loading: "lazy", decoding: "async", alt: "Scheme of " + q.title,
+        src: "/api/case/" + encodeURIComponent(NB.state.case) + "/sequence/" + q.id + "/figure?v=" + q.figure,
+        onerror: event => event.currentTarget.remove()
+      }) : null;
       return h("section", {}, h("div", { class: "row" }, h("h2", {}, q.title), q.automatic ? null : [
         button("Rename", () => askTitle("Rename sequence", q.title, title =>
           seqEdit(q, 'renamed sequence "' + q.title + '" to "' + title + '"', s => { s.title = title; }))),
         button("Remove sequence", () => change('removed sequence "' + q.title + '"',
-          data => { data.sequences = data.sequences.filter(s => s.id !== q.id); }))]), stages);
+          data => { data.sequences = data.sequences.filter(s => s.id !== q.id); }))]), figure, stages);
     }
     function draw() {
       const previousFocus = document.activeElement;

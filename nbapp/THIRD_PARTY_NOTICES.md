@@ -1,10 +1,11 @@
 # Third-party notices
 
-PyYAML ships with the app. The Windows runtime builder unpacks CPython and the four wheels listed below. Paths are relative to `nbapp/`.
+PyYAML and eight modules of codex-organic-chem ship with the app. The Windows runtime builder unpacks CPython and the four wheels listed below. Paths are relative to `nbapp/`.
 
 | Component | Licence | Distributed licence text |
 |---|---|---|
 | PyYAML 6.0.3 | MIT | `vendor/yaml/LICENSE` |
+| codex-organic-chem, eight modules from commit `f86ab89010149d4036605a1a30f19b61b22fc6d1` | MIT | [Licence](vendor/codex_organic_chem/LICENSE) and [source and file checksums](vendor/codex_organic_chem/SOURCE) |
 | CPython 3.14.10 embeddable distribution | Python Software Foundation License Version 2 and incorporated notices | `runtime/LICENSE.txt` |
 | NumPy 2.5.4 | BSD-3-Clause | `runtime/Lib/site-packages/numpy-2.5.4.dist-info/licenses/LICENSE.txt` and component notices in that licence directory |
 | RDKit 2026.9.1 | BSD-3-Clause | Licence files in `runtime/Lib/site-packages/rdkit-2026.9.1.dist-info/` from the RDKit wheel |

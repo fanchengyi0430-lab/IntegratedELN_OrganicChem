@@ -17,7 +17,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import VERSION, arrangement, project_setup, structure, structure_files, structure_search
+from . import VERSION, arrangement, project_setup, sequence_figure, structure, structure_files, structure_search
 from . import attachments, chem, formatting, multiplets, fid, inventory, nmr, outputs, reference, runtime_info, store, wordsync, yamlio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -144,7 +144,12 @@ class App:
     def arrangement_view(self, case):
         rows = case.summary()
         state = case.arrangement([r["id"] for r in rows])
-        return rows, state, arrangement.parents(rows, state["data"]), arrangement.sequences(rows, state["data"])
+        routes = arrangement.sequences(rows, state["data"])
+        by_id = {r["id"]: r for r in rows}
+        for route in routes:
+            members = (by_id[rid] for stage in route["stages"] for rid in stage)
+            route["figure"] = sequence_figure.digest(route, members)
+        return rows, state, arrangement.parents(rows, state["data"]), routes
 
     def record_view(self, case, rid):
         rec, meta = case.read(rid)
@@ -384,7 +389,8 @@ def make_handler(app):
             try:
                 url = urllib.parse.urlsplit(self.path)
                 path = urllib.parse.unquote(url.path)
-                q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(
+                    url.query, keep_blank_values=path.endswith("/figure")).items()}
                 self._guard(method != "GET")
                 self._route(method, path, q)
             except HttpError as e:
@@ -684,6 +690,22 @@ def make_handler(app):
                 return self._send(200, wordsync.pending(case))
             if method == "POST" and rest == "/wordsync":
                 return self._send(200, wordsync.apply(case, self._body().get("tags", []), by=user))
+
+            route_image = re.fullmatch(r"/sequence/(Q[1-9][0-9]*|auto-EXP-[0-9]{3,})/figure", rest)
+            if route_image and method == "GET":
+                rows, _, _, routes = app.arrangement_view(case)
+                route = next((q for q in routes if q["id"] == route_image[1]), None)
+                if not route or not route["figure"] or q.get("v", route["figure"]) != route["figure"]:
+                    raise HttpError(404, "No sequence figure.")
+                svg = sequence_figure.figure(case, route, rows)
+                if svg is None:
+                    raise HttpError(404, "No sequence figure.")
+                headers = {"ETag": '"' + route["figure"] + '"', "Cache-Control": "private, no-cache",
+                           "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'"}
+                ctype = "image/svg+xml; charset=utf-8"
+                if self.headers.get("If-None-Match") == headers["ETag"]:
+                    return self._send(304, b"", ctype, headers)
+                return self._send(200, svg, ctype, headers)
 
             thumbnail = re.fullmatch(r"/record/(EXP-\d+)/scheme", rest)
             if thumbnail and method == "GET":

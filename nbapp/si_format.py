@@ -12,31 +12,81 @@ SOLVENTS = {
 }
 _NUC = re.compile(r"^\s*\^?([0-9⁰¹²³⁴⁵⁶⁷⁸⁹]+)\s*([A-Z][a-z]?)\s*(?:[- ]?NMR\b\s*|(?=\(|δ|\d[\d.]*\s*MHz))", re.I)
 _NUM = r"[−+-]?\d+(?:\.\d+)?"
-_SIGNAL = re.compile(r"(?:^|[,;])\s*(" + _NUM + r")(?:\s*[–—]\s*(" + _NUM + r"))?\s*(?:\(([^()]*)\))?")
+_ENTRY = re.compile(r"(" + _NUM + r")(?:\s*[–—]\s*(" + _NUM + r"))?\s*(?:\(([^()]*)\))?")
+_SIGNAL = re.compile(r"(?:^|[,;])\s*" + _ENTRY.pattern)
+_SEPARATOR = re.compile(r"\s*(?:[,;]\s*(?:and\b\s*)?|\band\b\s*)", re.I)
+_NON_PRODUCT = {term.casefold() for term in (
+    "water", "h2o", "hdo", "solvent", "residual", "impurit", "grease", "tms", "chcl3", "dmso",
+    *SOLVENTS, *SOLVENTS.values(),
+)}
 _UNSUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+_UNSUB = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 _J = re.compile(r"\bJ\s*(?:[=:]\s*|(?=\d))(" + _NUM + r"(?:\s*,\s*" + _NUM + r"(?!(?:[\d.]|\s*H\b)))*)\s*(Hz\b)?", re.I)
+
+
+def _parse_nmr(line, *, strict=False):
+    m = _NUC.match(line)
+    if not m:
+        return None
+    mass = m[1].translate(_UNSUP)
+    element = m[2].capitalize()
+    rest = line[m.end():].strip()
+    # A bare frequency can be followed directly by the first shift, with no solvent field.
+    if strict:
+        rest = re.sub(r"^[\d.]+\s*MHz\s*,\s*(?=[−+\d-])", "", rest, flags=re.I)
+    # Extract a parenthesized header, including solvents containing parentheses.
+    bare = re.match(r"^([\d.]+\s*MHz)\s*,\s*([^,δ]+?)\s*(?:,\s*|(?=δ))(?=[δ−+\d-])", rest, re.I)
+    if bare:
+        rest = "(" + bare[1] + ", " + bare[2] + ") " + rest[bare.end():]
+    # For counting, stop at the header's closing parenthesis even if a comma follows.
+    # The display formatter keeps its original header recognition and warnings.
+    header = r"^\(((?:[^()]|\([^()]*\))*)\)\s*" if strict else r"^\((.*?)\)\s*(?=δ|delta|[:;]|[+−\d-]|$)"
+    head = re.match(header, rest, re.I)
+    if head:
+        rest = rest[head.end():]
+    body = re.sub(r"^\s*[:,;]?\s*(?:δ|delta)?\s*(?:\(\s*ppm\s*\)|ppm)?\s*[:=]?\s*", "", rest, flags=re.I)
+    body = re.sub(r"(?<=\d)\s*[-–—−]\s*(?=[−+-]?\d)", "–", body)
+    body = re.sub(r"(?<!\w)-(?=\d)", "−", body)
+    return mass, element, head, body
+
+
+def signal_count(line):
+    """Count entries only when the whole shift list can be attributed to the product."""
+    parsed = _parse_nmr(str(line).strip(), strict=True)
+    if not parsed:
+        return None
+    mass, element, _, body = parsed
+    body = body.removesuffix(".").rstrip()
+    pos = count = 0
+    while entry := _ENTRY.match(body, pos):
+        annotation = (entry[3] or "").translate(_UNSUB).casefold()
+        if annotation and any(term in annotation for term in _NON_PRODUCT):
+            return None
+        count += 1
+        if entry.end() == len(body):
+            return mass + element, count
+        separator = _SEPARATOR.match(body, entry.end())
+        if not separator:
+            return None
+        pos = separator.end()
+    return None
 
 
 def characterization(line):
     """Return method order, display runs and review notes without altering recorded digits."""
     line = str(line).strip()
-    m = _NUC.match(line)
-    if not m:
+    parsed = _parse_nmr(line)
+    if not parsed:
         order = 0 if re.match(r"R[_ ]?f\b", line, re.I) else 5 if re.match(r"HRMS\b", line, re.I) else 6
         return order, chemical(line), []
-    mass = m[1].translate(_UNSUP)
-    element = m[2].capitalize()
+    mass, element, head, body = parsed
+    body = body.rstrip(". ")
+    signals = list(_SIGNAL.finditer(body))
     nucleus = mass + element
     order = {"1H": 1, "13C": 2, "19F": 3}.get(nucleus, 4)
     label = mass.translate(SUP) + element
     runs = [("sup", mass), ("", element + " NMR")]
     notes = []
-    rest = line[m.end():].strip()
-    # Extract a parenthesized header, including solvents containing parentheses.
-    bare = re.match(r"^([\d.]+\s*MHz)\s*,\s*([^,δ]+?)\s*(?:,\s*|(?=δ))(?=[δ−+\d-])", rest, re.I)
-    if bare:
-        rest = "(" + bare[1] + ", " + bare[2] + ") " + rest[bare.end():]
-    head = re.match(r"^\((.*?)\)\s*(?=δ|delta|[:;]|[+−\d-]|$)", rest, re.I)
     if head:
         fields = [s.strip() for s in head[1].split(",")]
         frequency = next((s for s in fields if re.fullmatch(r"[\d.]+\s*MHz", s, re.I)), None)
@@ -49,16 +99,10 @@ def characterization(line):
         else:
             runs.extend(chemical(" " + head[0].strip()))
             notes.append("check frequency and solvent")
-        rest = rest[head.end():]
     else:
         notes.append("check frequency and solvent")
-    body = re.sub(r"^\s*[:,;]?\s*(?:δ|delta)?\s*(?:\(\s*ppm\s*\)|ppm)?\s*[:=]?\s*", "", rest, flags=re.I)
-    body = re.sub(r"(?<=\d)\s*[-–—−]\s*(?=[−+-]?\d)", "–", body)
-    body = re.sub(r"(?<!\w)-(?=\d)", "−", body).rstrip(". ")
     if not body:
         return order, runs, [label + ": " + "; ".join(notes + ["missing shift list"]) + "."]
-    # Only scan top-level shifts. Commas inside a multiplet belong to its annotation.
-    signals = list(_SIGNAL.finditer(body))
     shifts, decimals, counts = [], {"1H": 2, "13C": 1}.get(nucleus), True
     for signal in signals:
         for val in signal.group(1, 2):

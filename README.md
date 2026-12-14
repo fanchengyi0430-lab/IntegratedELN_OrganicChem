@@ -26,10 +26,11 @@ The notebook is a web app that runs on your own computer. Each experiment is one
 |---|---|
 | Plan an experiment | Stoichiometry from the scale you choose, hazard prompts and a printable bench card that can show locations for bottles matched in your inventory |
 | Find chemicals | Search of your inventory spreadsheets by name, abbreviation (DBU, DCM), CAS number or drawn structure, with a prompt when text-search results have the same recorded formula and different CAS numbers. An optional PubChem look-up supplies boiling point, melting point and density. |
-| Keep experiments in order | Repeats of one reaction grouped under a parent, synthesis steps linked by matching product and reactant structures, and optional scheme previews on parent headings or individual experiments. Open Review to see the best comparable earlier result when one is available. |
+| Keep experiments in order | Repeats of one reaction grouped under a parent, synthesis steps linked by matching product and reactant structures, and optional scheme previews on parent headings or individual experiments. Arranged by sequence, each synthetic sequence also shows one scheme of its main line, drawn from the recorded structures. Open Review to see the best comparable earlier result when one is available. |
 | Draw and search structures | Draw a structure in the page, or paste or drop one from ChemDraw, to make the scheme. Search your structures by exact match, substructure, similarity or transformation. |
+| Check a reaction as drawn | A note when the atoms or the charge of a reaction do not balance, most often an omitted by-product. It appears when a record is validated or drafted and never blocks a save. |
 | Analyze data | NMR yields integrated against a standard, from a processed TopSpin spectrum or a raw Bruker 1D FID. Screening tables with yield bars and CSV export. |
-| Write up | Supporting-information drafts from reviewed characterization, and a Word notebook rebuilt from the records |
+| Write up | Supporting-information drafts from reviewed characterization, with the ¹H and ¹³C signals you report counted against the distinct environments of the product as drawn, and a Word notebook rebuilt from the records |
 | Run the lab day | A Today page with what is planned next. In the default project, a setting enables the schedule with clash warnings, supply counts and a waste log. |
 
 ![The demo's experiments arranged by reaction: three experiments under one parent, with the best measured result of the three.](docs/demo-experiments.png)
@@ -111,6 +112,8 @@ This is an early release, built for our own bench work and tested on Windows.
 
 We built the notebook with AI coding agents, Claude Code and Codex, in the way the vision describes: we set the goals and reviewed the work.
 
+The notebook builds on open-source work. The atom balance, the count of NMR environments and the sequence scheme come from [codex-organic-chem](https://github.com/LaoZhong-Mihari/codex-organic-chem) (MIT), copied unchanged at a pinned commit. Structures are handled by RDKit and drawn in Ketcher. The app reference lists [what the notebook is built on and related work](nbapp/README.md#built-on-and-related-work), with citations.
+
 ## Team
 
 Chengyi Fan (Lambert Group), Lichen Huang (Lambert Group) and Kerui Jian (Milner Group)
@@ -119,4 +122,4 @@ For questions and problems, open an issue on the project's GitHub page.
 
 ## License
 
-The project is released under the [MIT License](LICENSE). The bundled PyYAML source carries its [upstream license](nbapp/vendor/yaml/LICENSE). The components of the packaged runtime and the structure editor keep their own licenses, listed in the [third-party notices](nbapp/THIRD_PARTY_NOTICES.md).
+The project is released under the [MIT License](LICENSE). The bundled PyYAML source carries its [upstream license](nbapp/vendor/yaml/LICENSE), and the bundled codex-organic-chem modules carry [theirs](nbapp/vendor/codex_organic_chem/LICENSE). The components of the packaged runtime and the structure editor keep their own licenses, listed in the [third-party notices](nbapp/THIRD_PARTY_NOTICES.md).

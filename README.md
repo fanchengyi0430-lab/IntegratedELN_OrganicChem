@@ -2,6 +2,8 @@
 
 The first project of **Agentic Research**
 
+**Version 1.5** adds [NMR review](#nmr-review-in-v15) for researchers with a separate installation of Agentic NMR. [Download the Windows notebook](https://github.com/fanchengyi0430-lab/IntegratedELN_OrganicChem/releases/download/v1.5/Organic-Chemistry-Notebook-Windows-x64.zip) · [User manual](nbapp/MANUAL.md) · [Cite this release](#how-to-cite)
+
 ![An experiment page of the demo notebook. An agent rechecked the yield and raised two flags. The side panel shows the researcher's answer and the flag the agent closed after review.](docs/demo-experiment.png)
 
 ## Vision
@@ -30,12 +32,25 @@ The notebook is a web app that runs on your own computer. Each experiment is one
 | Draw and search structures | Draw a structure in the page, or paste or drop one from ChemDraw, to make the scheme. Search your structures by exact match, substructure, similarity or transformation. |
 | Check a reaction as drawn | A note when the atoms or the charge of a reaction do not balance, most often an omitted by-product. It appears when a record is validated or drafted and never blocks a save. |
 | Analyze data | NMR yields integrated against a standard, from a processed TopSpin spectrum or a raw Bruker 1D FID. Screening tables with yield bars and CSV export. |
+| Review NMR evidence | With the optional NMR suite, inspect 1D multiplets and possible impurities, assign 2D cross-peaks to a numbered product and test competing interpretations. |
 | Write up | Supporting-information drafts from reviewed characterization, with the ¹H and ¹³C signals you report counted against the distinct environments of the product as drawn, and a Word notebook rebuilt from the records |
 | Run the lab day | A Today page with what is planned next. In the default project, a setting enables the schedule with clash warnings, supply counts and a waste log. |
 
 ![The demo's experiments arranged by reaction: three experiments under one parent, with the best measured result of the three.](docs/demo-experiments.png)
 
 The [user manual](nbapp/MANUAL.md) explains each page step by step.
+
+## NMR review in v1.5
+
+Open **NMR review** from an experiment or its SI draft. The page connects the structures saved in the notebook to the spectra in that experiment’s linked Bruker folders.
+
+- **1D signals** shows ¹H, ¹³C and ¹⁹F lines. Select a region to inspect the trace and any warnings. For ¹H, check the proposed splitting and coupling constants, choose a reference with a known proton count, and select the signals to include. Copy the draft into the characterization editor for review.
+- **2D correlations** displays HSQC, HMBC and COSY maps. Select a peak and two sites on the product to check the coupling distance. Keep multiple interpretations when the endpoint is uncertain.
+- **Check evidence record** tests a prepared NMR Structure `record.json` against the saved product. Select a bond to see which readings support it, inspect alternative assignments and compare a recorded coordinate with a processed spectrum. A compatible map leaves open the possibility that another structure also fits.
+
+Download a working review as JSON or attach it to the experiment. The review leaves instrument files and NMR yields unchanged. Characterization enters the record when you save it in the editor.
+
+**Availability.** The Windows ZIP includes the notebook interface. The analysis engines require a separate, compatible installation of *Agentic NMR for Organic Chemistry*. The 1D and structure workflows use different modules. See the [setup guide and limits](nbapp/README.md#optional-nmr-review). Standard yield integration and SI drafting remain available with the notebook alone. We tested the new integration with synthetic spectra. Check assignments against your experimental data before reporting them.
 
 ## Work with an AI agent
 
@@ -119,6 +134,12 @@ The notebook builds on open-source work. The atom balance, the count of NMR envi
 Chengyi Fan (Lambert Group), Lichen Huang (Lambert Group) and Kerui Jian (Milner Group)
 
 For questions and problems, open an issue on the project's GitHub page.
+
+## How to cite
+
+Fan, C., Huang, L., & Jian, K. (2026). *Integrated Notebook for Organic Chemistry* (version 1.5) [Software]. [GitHub release v1.5](https://github.com/fanchengyi0430-lab/IntegratedELN_OrganicChem/releases/tag/v1.5).
+
+The [citation file](CITATION.cff) provides machine-readable metadata. If you used **NMR review**, also identify the installed Agentic NMR version and cite the [methods used in your analysis](nbapp/README.md#optional-nmr-methods).
 
 ## License
 

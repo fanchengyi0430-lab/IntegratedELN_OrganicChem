@@ -173,6 +173,8 @@ NB.experimentHead = function (view, current, actions) {
     tab("Record", record),
     (rec.planned || NB.entryFields(rec).groups.length) ? tab("Bench card", record + "/bench") : null,
     rec.runs && hasSpectra ? tab("NMR yields", "#/nmr/" + rec.id) : null,
+    (current === "NMR review" || d.acquisitions.length || rec.materials?.some(m => /^P/.test(m.id)) || rec.reaction?.smiles)
+      ? tab("NMR review", "#/nmr-review/" + rec.id) : null,
     (!rec.runs && hasSpectra || rec.materials?.some(m => m.name_basis?.kind === "generated" || m.name_basis?.generated))
       ? tab("SI draft", "#/si/" + rec.id) : null);
   NB.recordShell = { id: rec.id, prev: d.prev, next: d.next };
@@ -426,7 +428,11 @@ function editPage(view, start, opts) {
   opts = opts || {};
   const base = view.record, id = base.id, n = view.derived.n, key = "edit:" + id;
   const rec = JSON.parse(JSON.stringify(start || base));
-  const proposal = NB.proposal?.id === id && NB.proposal.case === NB.state.case && !opts.draft ? NB.proposal : null;
+  let proposal = NB.proposal?.id === id && NB.proposal.case === NB.state.case ? NB.proposal : null;
+  if (proposal && (opts.draft || (proposal.hash && proposal.hash !== view.meta.hash))) {
+    NB.proposal = proposal = null;
+    NB.toast("No line was added. Resolve the existing draft or changed record, then review the spectrum again.", true);
+  }
   if (proposal) {
     NB.proposal = null;
     rec.characterization = [...(rec.characterization || []), proposal.line];

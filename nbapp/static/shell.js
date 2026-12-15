@@ -17,7 +17,7 @@
   const enabled = href => href !== "#/followups" || NB.state.schedule_and_supplies;
   NB.shellPage = function (hash = location.hash || "#/") {
     const [, section, id] = hash.split("?")[0].split("/");
-    if (["exp", "nmr", "si", "spectrum"].includes(section) && /^EXP-\d+$/.test(id || "")) {
+    if (["exp", "nmr", "nmr-review", "si", "spectrum"].includes(section) && /^EXP-\d+$/.test(id || "")) {
       return { href: "#/experiments", group: "Experiments", label: "Exp " + NB.expNo(id), id };
     }
     return destinations.find(p => p.href === "#/" + section) || { href: hash, group: "", label: "Page not found" };

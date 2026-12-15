@@ -33,6 +33,7 @@ Select the notebook title in the top bar to switch notebooks. Open **Menu** to b
 | Structures | Local exact, substructure, similarity and transformation searches, with CAS-matched cached inventory structures. |
 | Screening results | Screening runs, primary metrics and their details, and CSV. Yield bars distinguish measurements, slide results and target or literature values. |
 | NMR yields | Integrates product and standard regions in TopSpin's spectrum or a raw Bruker 1D FID processed with numpy. Each saved value identifies its source. |
+| NMR review | Inspect 1D signals, draft characterization, review Bruker 2D cross-peaks and check an evidence record against a numbered notebook product. Requires the optional local NMR suite. |
 | SI drafts | Reviewed characterization, unassigned peak lists and missing items. Working notes compare reviewed ¹H and ¹³C signal counts with distinct environments in the product as drawn and never block review. |
 | Inventory | Search .xlsx exports by name, abbreviation, CAS or structure. Exact structure searches also use CAS identities known to the notebook. |
 | Change log | Record saves from the browser and CLI, with their author and origin |
@@ -166,9 +167,46 @@ Archives are reused from `nbapp/packaging/_downloads/`. Use `--offline` when all
 
 Distribute the whole `nbapp/runtime/` directory. The builder retains each wheel's distribution metadata and licence texts. See the [third-party notices](THIRD_PARTY_NOTICES.md). `RUNTIME.json` records the pins, build date and installed file hashes. `--check` verifies the files offline. Help shows the running Python, numpy and RDKit versions. Feature code obtains optional modules and their availability messages from `runtime_info.numpy_support()` and `runtime_info.rdkit_support()`.
 
+## Optional NMR review
+
+Open an experiment or its SI draft and choose **NMR review**. The page uses a separate local installation of Agentic NMR for Organic Chemistry. The notebook looks for a sibling folder named `NMR to compound` containing `.venv/Scripts/python.exe` on Windows and the two script folders under `skill/`. On other systems the default interpreter is `.venv/bin/python`. Set `NB_NMR_SUITE` to a different trusted suite root or `NB_NMR_PYTHON` to a different compatible Python executable before starting the app. These are environment variables. Restart after changing them.
+
+The local installation used for development has `agentic-nmr/scripts/peak_tables.py` for 1D and `nmr-structure/scripts/` for the product and 2D checks. A distribution containing only NMR Structure lacks the 1D module. Install the relevant suite dependencies in its own environment, including NumPy, SciPy, RDKit, Pillow and the reader dependencies. The portable notebook does not bundle the suite. Its existing SI drafts and NMR yields work independently.
+
+The notebook launches an isolated local process for each analysis. It sends the full trace for a 1D review, a linked acquisition path for 2D processing, or the selected product SMILES and supplied evidence for an assignment check. The page never follows paths from the imported evidence file. At most two jobs run together. Timeout limits are 45 seconds for 1D and assignment checks, 75 seconds for 2D, and 20 seconds for a drawing. A timed-out check has no verdict.
+
+Review reports are JSON snapshots. They can contain structures, signal coordinates, source metadata, signed map images and the supplied evidence record. Treat them as private research data. **Attach review to experiment** uses the existing version-checked attachment workflow. A report is a working document. Only a separate save in the experiment editor changes characterization.
+
+The page finds numbered acquisitions inside the experiment’s linked Bruker sample folders. Use **NMR yields** for internal-standard measurements.
+
+### Inspect 1D signals and draft characterization
+
+1. Under **1D signals**, select an acquisition and either TopSpin or the raw FID. Choose **Review signals**. Check the proposed solvent reference against the trace. If the solvent signal is ambiguous, clear **Use solvent reference if detected** and run the review again.
+2. Select a shift to zoom into that region. Inspect the individual peak positions, line widths, coupling fit and any impurity or overlap flags. A flag is a prompt to inspect a signal. It does not establish the identity of an impurity.
+3. Tick **Use** for the signals to include. For ¹H, select a clean reference region and enter its known proton count to scale the signed areas. Leaving both fields empty omits proton counts. The estimates can be fractional. Check splitting, integration and rounding before reporting them. For ¹³C and ¹⁹F, each detected line is proposed separately.
+4. Correct the draft, then choose **Copy to characterization editor**. The editor appends a line and the basis. Check the line, enter the reviewer and date, and save the experiment when ready. If you change the selection after editing the text, reconcile the changes before copying.
+
+### Inspect 2D correlations
+
+Under **2D correlations**, select the saved product and the matching acquisition. Choose **Process acquisition**. The atom numbers follow the product SMILES. Confirm the pulse program, axes and referencing warnings. Blue represents positive or magnitude signal. Red represents negative signal. The overview can contain signals below the candidate threshold.
+
+Select a maximum from the map or peak list. Inspect its enlarged region and choose two sites on the numbered drawing or in the lists. The F2 site carries the proton. For HSQC, the F1 site is the directly attached carbon. For HMBC, select the candidate carbon and check the two- or three-bond path. For COSY, choose the two proton carriers and inspect diagonal and mirror signals. The distance check assumes a shortest coupling path. An unexpected distance can reflect an alternative endpoint, a longer transfer or an artifact.
+
+Choose **Add interpretation** for each hypothesis worth keeping. You can add alternatives without moving the observed peak. This checks each pair individually. To test the observations together, use an NMR Structure evidence record.
+
+### Check a structure against a record
+
+Under **Check evidence record**, choose the product and load the sample’s NMR Structure `record.json` or a downloaded structure-check report. Choose **Check product**. The notebook reruns the assignment check against the saved SMILES. A conflict lists the relevant readings when available. A compatible result shows one example map and alternative sites.
+
+Select a bond to filter the readings, or a site in the assignment table to highlight it. The evidence labels may differ from the notebook product numbers. Solid lines mark bonds on all fitting shortest routes for that reading in the displayed map. Dashed lines mark bonds on some routes. To compare a recorded position with a measured map, first process the matching acquisition under **2D correlations**, then expand **Compare with a processed acquisition** and select the matching sample. A nearby signal alone does not establish the assignment.
+
+Download or attach each working review before leaving. In-page selections are temporary. Saving a JSON report keeps the evidence separate from the SI draft. Review a fresh copy if the product or acquisition changes.
+
 ## Limits
 
 - NMR yields default to TopSpin's spectrum. Raw FID processing uses numpy and needs a recorded group delay. Unassigned SI peak lists use TopSpin's spectrum. Proton multiplet proposals can use either spectrum source and reach characterization through the editor. The app links to existing Mnova files.
+- Optional review accepts ¹H, ¹³C or ¹⁹F 1D traces up to 1,048,576 points. The named impurity table applies to ¹H in CDCl₃. Direct 2D review supports Bruker HSQC, HMBC and COSY recognized by the suite. Unsupported pulse programs, including explicit DQF-COSY with the current Bruker reader, are rejected. The local 2D limits include 128 MiB for `ser`, 16 million transformed points and 150 displayed maxima. A single acquisition is processed independently, so verify both axes against known references.
+- Structure checks accept NMR Structure JSON records up to approximately 5 MB and products up to 160 heavy atoms. The search stops at 1,000 carbon mappings or 10 seconds. It tests the supplied constraints on one constitution. It cannot prove identity, stereochemistry, purity or uniqueness.
 - The schedule marks time and equipment clashes.
 - Bench-card contents and order are stored per notebook in this browser. Automatic location hints show up to two bottles on the card and three on a planned record. Hidden hazard prompts are tracked by experiment and prompt ID. Blocking flags and the record's safety line always print. Procedure tick marks also stay in this browser.
 - Computational entries are edited in the "Record file" view.
@@ -176,7 +214,7 @@ Distribute the whole `nbapp/runtime/` directory. The builder retains each wheel'
 
 ## Built on and related work
 
-Each citation below is printed by `cite` from Crossref and copied unchanged. The licences of what ships with the app are in the [third-party notices](THIRD_PARTY_NOTICES.md).
+The notebook’s `cite` command retrieves journal references from Crossref. The [third-party notices](THIRD_PARTY_NOTICES.md) list the licences of the components distributed with the app.
 
 Used by the app:
 
@@ -189,12 +227,20 @@ Used by the app:
 - **PubChem** answers the optional look-up. Kim, S.; Chen, J.; Cheng, T.; Gindulyte, A.; He, J.; He, S.; Li, Q.; Shoemaker, B. A.; Thiessen, P. A.; Yu, B.; Zaslavsky, L.; Zhang, J.; Bolton, E. E. Nucleic Acids Research 2025, 53, D1516–D1525. DOI: 10.1093/nar/gkae1059.
 - **Crossref** answers the `cite` command. Hendricks, G.; Tkaczyk, D.; Lin, J.; Feeney, P. Quantitative Science Studies 2020, 1, 414–427. DOI: 10.1162/qss_a_00022.
 
-Related work, not part of the app:
+### Optional NMR methods
+
+For work with **NMR review**, cite the notebook and the software or methods you used. Record the installed suite version with your processing settings. Each report includes the analysis module name and its SHA-256 digest.
+
+- **Agentic NMR for Organic Chemistry**. Fan, Chengyi (2026). Separately installed software. The notebook calls the `agentic-nmr` peak analysis for 1D review and `nmr-structure` for Bruker 2D processing and product assignment checks. The latter uses RDKit to draw the selected product.
+- **SciPy** supplies signal processing and peak detection. Virtanen, P. et al. Nat Methods 2020, 17, 261–272. [DOI 10.1038/s41592-019-0686-2](https://doi.org/10.1038/s41592-019-0686-2).
+- **nmrglue** reads Bruker data for the external 2D processor. Helmus, J. J.; Jaroniec, C. P. J Biomol NMR 2013, 55, 355–367. DOI: 10.1007/s10858-013-9718-x.
+- **FISTA** contributes to reconstruction when the processor reports nonuniform sampling and FISTA. Beck, A.; Teboulle, M. SIAM J. Imaging Sci. 2009, 2, 183–202. DOI: 10.1137/080716542.
+
+### Related work
 
 - **Chemotion ELN**, an electronic lab notebook for chemists. Tremouilhac, P.; Nguyen, A.; Huang, Y.-C.; Kotov, S.; Lütjohann, D. S.; Hübsch, F.; Jung, N.; Bräse, S. J Cheminform 2017, 9, 54. DOI: 10.1186/s13321-017-0240-0.
 - **ChemSpectra**, a web-based spectra editor. Huang, Y.-C.; Tremouilhac, P.; Nguyen, A.; Jung, N.; Bräse, S. J Cheminform 2021, 13, 8. DOI: 10.1186/s13321-020-00481-0.
 - **NMRium**, an online NMR spectrum viewer. Patiny, L.; Musallam, H.; Bolaños, A.; Zasso, M.; Wist, J.; Karayilan, M.; Ziegler, E.; Liermann, J. C.; Schlörer, N. E. Beilstein J. Org. Chem. 2024, 20, 25–31. DOI: 10.3762/bjoc.20.4.
-- **nmrglue**, a Python package for NMR data. Helmus, J. J.; Jaroniec, C. P. J Biomol NMR 2013, 55, 355–367. DOI: 10.1007/s10858-013-9718-x.
 - **OPSIN**, chemical name to structure. Lowe, D. M.; Corbett, P. T.; Murray-Rust, P.; Glen, R. C. J. Chem. Inf. Model. 2011, 51, 739–753. DOI: 10.1021/ci100384d.
 - **Orthonym**, verified IUPAC names (preprint). Rajan, K.; Zielesny, A.; Steinbeck, C. Orthonym: verified IUPAC names for chemical structures in the wild. American Chemical Society (ACS). 2026. DOI: 10.26434/chemrxiv.15009769/v1.
 - **The Open Reaction Database**, a schema and repository for reaction data. Kearnes, S. M.; Maser, M. R.; Wleklinski, M.; Kast, A.; Doyle, A. G.; Dreher, S. D.; Hawkins, J. M.; Jensen, K. F.; Coley, C. W. J. Am. Chem. Soc. 2021, 143, 18820–18826. DOI: 10.1021/jacs.1c09820.

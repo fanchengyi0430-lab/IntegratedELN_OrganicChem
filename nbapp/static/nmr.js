@@ -139,7 +139,12 @@ NB.spectrumPanel = function (opts) {
         if (opts.initial) { view = { lo: opts.initial.lo, hi: opts.initial.hi }; return load(); }
       }
       draw();
-    } catch (e) { if (mine === seq) { env = printEnv = null; draw(); readout.textContent = e.message; } }
+    } catch (e) {
+      if (mine === seq) {
+        env = printEnv = null; draw(); readout.textContent = e.message;
+        if (opts.onSpectrumError) opts.onSpectrumError(e);
+      }
+    }
   }
   const px = e => e.clientX - canvas.getBoundingClientRect().left;
   function edgeAt(e) {

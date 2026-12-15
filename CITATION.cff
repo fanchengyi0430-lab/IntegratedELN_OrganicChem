@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this notebook in your research, please cite the software version you used."
+type: software
+title: Integrated Notebook for Organic Chemistry
+authors:
+  - family-names: Fan
+    given-names: Chengyi
+  - family-names: Huang
+    given-names: Lichen
+  - family-names: Jian
+    given-names: Kerui
+version: "1.5"
+date-released: 2026-12-15
+license: MIT
+repository-code: https://github.com/fanchengyi0430-lab/IntegratedELN_OrganicChem
+url: https://github.com/fanchengyi0430-lab/IntegratedELN_OrganicChem/releases/tag/v1.5
+keywords:
+  - organic chemistry
+  - electronic laboratory notebook
+  - NMR spectroscopy

@@ -1,0 +1,35 @@
+.n1-review, .n1-review label { min-width: 0; max-width: 100%; }
+.n1-review .spec canvas { height: clamp(180px, 24vh, 285px); }
+.n1-review .n1-status, .n1-review .n1-tools, .n1-review .n1-scale { margin: 0.7rem 0; }
+.n1-review .n1-note { color: var(--needed); }
+.n1-review .n1-details:not(:empty) {
+  padding: 0.65rem 0.8rem;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--surface);
+  font-size: 0.93rem;
+  overflow-wrap: anywhere;
+}
+.n1-review .n1-details p { margin: 0.15rem 0; }
+.n1-review .n1-details summary { cursor: pointer; text-decoration: underline; }
+.n1-review .n1-scale input { width: 5rem; }
+.n1-review .n1-scroll {
+  overflow: auto;
+  max-height: min(35vh, 24rem);
+  border: 1px solid var(--line);
+  scrollbar-gutter: stable;
+}
+.n1-review .n1-scroll th { position: sticky; top: 0; z-index: 1; }
+.n1-review .n1-scroll td { padding-block: 0.4rem; vertical-align: middle; }
+.n1-review .n1-scroll input { accent-color: var(--accent); width: 1rem; height: 1rem; }
+.n1-review .n1-scroll tr:has([aria-pressed=true]) { background: var(--surface); }
+.n1-review .n1-scroll tr:has(:checked) td:first-child { box-shadow: inset 3px 0 var(--accent); }
+.n1-review .n1-scroll .n1-note { min-width: 10rem; }
+.n1-review textarea { display: block; width: 100%; resize: vertical; font-family: var(--prose); }
+@media screen and (max-width: 640px) {
+  .n1-review .n1-scroll td, .n1-review .n1-scroll th { padding-inline: 0.4rem; }
+  .n1-review .toolbar > label, .n1-review .toolbar > label select { width: 100%; }
+}
+@media print {
+  .n1-review .n1-scroll { overflow: visible; max-height: none; }
+  .n1-review .n1-scroll th { position: static; }
+}

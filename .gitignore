@@ -8,6 +8,7 @@
 /.github/workflows/*
 !/.github/workflows/windows-release.yml
 !/README.md
+!/CITATION.cff
 !/LICENSE
 !/docs/
 !/Start Notebook.bat
@@ -23,6 +24,9 @@ __pycache__/
 /nbapp/tests/*
 !/nbapp/tests/test_inventory_onboarding.py
 !/nbapp/tests/inventory_onboarding.cjs
+!/nbapp/tests/test_nmr_review*.py
+!/nbapp/tests/nmr_review_1d.cjs
+!/nbapp/tests/nmr_paths.cjs
 /nbapp/tools/
 .env
 .env.*

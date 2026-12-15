@@ -28,7 +28,7 @@ TRACKED_GROUPS = (
     "nbapp/data/demo/*.yaml", "nbapp/data/demo/edits/*.yaml",
 )
 APP_FILES = (
-    "Start Notebook.bat", "README.md", "LICENSE",
+    "Start Notebook.bat", "README.md", "LICENSE", "CITATION.cff",
     "docs/demo-experiment.png", "docs/demo-experiments.png",
     "nbapp/config.example.yaml", "nbapp/vendor/yaml/LICENSE",
     "nbapp/vendor/codex_organic_chem/LICENSE", "nbapp/vendor/codex_organic_chem/SOURCE",
@@ -60,7 +60,14 @@ SMOKE_TEST = """\
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path.cwd()))
-from nbapp import inventory, reaction_check, runtime_info, structure
+from nbapp import VERSION, inventory, nmr_review, reaction_check, runtime_info, server, structure
+assert ('version: "' + VERSION + '"') in Path("CITATION.cff").read_text(encoding="utf-8"), "Citation version mismatch"
+for source in ("nmr_review_worker.py", "nmr_review_1d.py", "nmr_review_2d.py", "nmr_review_product.py"):
+    assert (Path("nbapp") / source).is_file(), source
+index = Path("nbapp/static/index.html").read_text(encoding="utf-8")
+for asset in ("nmr_review.js", "nmr_review_1d.js", "nmr_review_2d.js", "nmr_review_product.js",
+              "nmr_review.css", "nmr_review_1d.css"):
+    assert (Path("nbapp/static") / asset).is_file() and "/static/" + asset in index, asset
 assert runtime_info.about()["packaged"], "Expected the embedded Python"
 assert runtime_info.sketcher_info()["installed"], "Incomplete local Ketcher editor"
 parsed = structure.parse("CCO")

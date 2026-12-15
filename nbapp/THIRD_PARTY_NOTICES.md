@@ -17,3 +17,7 @@ PyYAML and eight modules of codex-organic-chem ship with the app. The Windows ru
 | Additional Ketcher dependencies | FreeBSD Documentation, MIT, X11, AFL-3.0, Apache 1.0 and 2.0, BSD 2- and 3-clause, ISC, LGPL-2.1, MPL-1.0, public domain and Unlicense | `sketcher/NOTICE-ketcher.txt` lists these collectively without a component-by-component mapping. |
 
 Redistribute the complete runtime directory to retain the wheel metadata, licences and accompanying component notices.
+
+## Optional NMR review
+
+The Windows download includes the notebook interface and adapters for *Agentic NMR for Organic Chemistry* by Chengyi Fan. The analysis suite and its Python environment are installed separately. Their respective licences and notices apply to those installations. The [app reference](README.md) identifies the software and methods used for 1D peak analysis, Bruker 2D processing and structure checks.

@@ -17,7 +17,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import VERSION, arrangement, project_setup, sequence_figure, structure, structure_files, structure_search
+from . import VERSION, arrangement, nmr_review, project_setup, sequence_figure, structure, structure_files, structure_search
 from . import attachments, chem, formatting, multiplets, fid, inventory, nmr, outputs, reference, runtime_info, store, wordsync, yamlio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -92,6 +92,11 @@ class App:
         settings = {} if settings is None else settings
         if not isinstance(settings, dict) or settings.get("source", "topspin") not in ("topspin", "fid"):
             raise HttpError(400, "Choose a spectrum source (topspin or fid).")
+        if "review_version" in settings:
+            try:
+                nmr_review.check_version(acq_dir, settings["review_version"])
+            except nmr_review.Changed as exc:
+                raise HttpError(409, str(exc)) from exc
         if settings.get("source") == "fid":
             try:
                 return fid.process(acq_dir, **{k: settings[k] for k in ("lb_hz", "points", "phase_mode", "ph0", "ph1")
@@ -99,6 +104,8 @@ class App:
             except nmr.NmrError as exc:
                 raise HttpError(400, str(exc)) from exc
         key = case.layout.spectrum_cache_key(acq_dir)
+        if "review_version" in settings:
+            key = (*key, settings["review_version"])
         with self._lock:
             if key in self._spectra:
                 self._spectra.move_to_end(key)
@@ -767,6 +774,15 @@ def make_handler(app):
             if method == "GET" and rest == "/nmr/meta":
                 np, reason = runtime_info.numpy_support()
                 return self._send(200, {"fid_available": np is not None, "fid_reason": reason})
+            review = re.fullmatch(r"/nmr/review/(options|1d|2d|product|verify)", rest)
+            if method == "POST" and review:
+                try:
+                    result = nmr_review.review(app, case, review.group(1), self._body())
+                except nmr_review.Changed as exc:
+                    raise HttpError(409, str(exc)) from exc
+                except (ValueError, OSError, KeyError, RecursionError, nmr.NmrError) as exc:
+                    raise HttpError(400, str(exc) or "Unable to review this input.") from exc
+                return self._send(200, result)
             if method == "POST" and rest == "/nmr/proposal":
                 b = self._body()
                 spec = app.spectrum(case, b.get("folder"), b.get("acq"), b.get("processing"))
